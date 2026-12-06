@@ -51,6 +51,7 @@
                   "docs/animation-behavior.md",
                   "docs/style-lock.md",
                   "docs/security-audit.md",
+                  "docs/blender-roadmap.md",
                   "docs/images/",
                   "cordis.patch.yml",
                   "requirements.txt",
