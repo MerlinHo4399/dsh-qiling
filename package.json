@@ -37,6 +37,7 @@
                   "scripts/style_check.py",
                   "scripts/style_postprocess.py",
                   "style/",
+                  "skills/",
                   "assets/pet/",
                   "assets/dsh-pet-LICENSE.txt",
                   "assets/pet-manifest.json",
