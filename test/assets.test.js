@@ -83,6 +83,8 @@ test('touch overlays play once and hand control back to the base state', async (
 test('source windows preserve entrances and exits, with a separate hanging loop and complete landing', async () => {
   const manifest = JSON.parse(await readFile(manifestPath, 'utf8'))
   for (const [name, clip] of Object.entries(manifest.clips)) {
+    // Generated walk clips have no source video window; they are covered below.
+    if (clip.source?.kind === 'generated') continue
     assert.match(clip.source.sha256, /^[a-f0-9]{64}$/, name)
     assert.equal(clip.source.endFrame - clip.source.startFrame, clip.frames.length, name)
     assert.equal(clip.frameMs, 42, name)
@@ -110,6 +112,24 @@ test('idle actions have a full rest interval after playback, in increasing activ
   assert.ok(lively[0] >= 12000)
   assert.ok(manifest.idleMicroClips.length >= 2)
   for (const name of manifest.idleMicroClips) assert.equal(manifest.clips[name].loop, false)
+})
+
+test('generated walk clips loop at a readable cadence and come in mirrored pairs', async () => {
+  const manifest = JSON.parse(await readFile(manifestPath, 'utf8'))
+  for (const name of ['walk_left', 'walk_right']) {
+    const clip = manifest.clips[name]
+    assert.ok(clip, `${name} must exist`)
+    assert.equal(clip.frames.length, 4, `${name} is a four-phase cycle`)
+    assert.equal(clip.motion, undefined)
+    assert.equal(clip.frameMs, 83, `${name} plays at ~12fps so the cycle lasts ~333ms`)
+    assert.equal(clip.loop, true)
+    assert.equal(clip.source.kind, 'generated')
+    assert.equal(clip.source.mirror, name === 'walk_right')
+    for (const frame of clip.frames) {
+      const bytes = await readFile(join(repositoryRoot, 'assets', 'pet', frame))
+      assert.equal(bytes.subarray(8, 12).toString('ascii'), 'WEBP', `${frame} must be a WebP`)
+    }
+  }
 })
 
 test('original notification sounds are valid short mono WAV files', async () => {

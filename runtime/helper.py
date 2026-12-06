@@ -23,11 +23,13 @@ try:
     from .layout_store import default_layout_path, load_layout, save_layout
     from .asset_paths import bundle_root
     from .pet_geometry import bubble_top, position_window, snap_to_edges
+    from . import wander
 except ImportError:
     from animation_model import AnimationModel, crossfade_duration
     from layout_store import default_layout_path, load_layout, save_layout
     from asset_paths import bundle_root
     from pet_geometry import bubble_top, position_window, snap_to_edges
+    import wander
 
 
 PROTOCOL_VERSION = 1
@@ -357,6 +359,10 @@ def run_visual(recorder: EventRecorder, snapshot_path: Path | None = None) -> in
                 else {"SUCCESS", "ERROR"}
             )
             self.activity_level = os.environ.get("DSH_QILING_ACTIVITY_LEVEL", "normal")
+            self.wander_enabled = os.environ.get("DSH_QILING_WANDER", "1") != "0"
+            self.wander_plan: wander.WanderPlan | None = None
+            self.wander_target_x: int | None = None
+            self.last_wander_ms: int | None = None
             configured_bubble_mode = os.environ.get("DSH_QILING_BUBBLE_MODE")
             self.bubble_mode = (
                 configured_bubble_mode
@@ -421,6 +427,9 @@ def run_visual(recorder: EventRecorder, snapshot_path: Path | None = None) -> in
             self.micro_timer = QTimer(self)
             self.micro_timer.setSingleShot(True)
             self.micro_timer.timeout.connect(self._play_idle_micro)
+            self.wander_timer = QTimer(self)
+            self.wander_timer.setSingleShot(True)
+            self.wander_timer.timeout.connect(self._maybe_wander)
             if not self.reduced_motion:
                 self._schedule_micro()
             self.snapshot_saved = False
@@ -564,6 +573,11 @@ def run_visual(recorder: EventRecorder, snapshot_path: Path | None = None) -> in
                 self.activity_level = activity_level
                 if not self.reduced_motion:
                     self._schedule_micro()
+            wander_flag = message.get("wander")
+            if isinstance(wander_flag, bool) and wander_flag != self.wander_enabled:
+                self.wander_enabled = wander_flag
+                if not wander_flag and self.wander_plan is not None:
+                    self._finish_wander(save=True)
             bubble_mode = message.get("bubbleMode")
             if bubble_mode in {"always", "hidden", "custom"}:
                 self.bubble_mode = bubble_mode
@@ -638,6 +652,7 @@ def run_visual(recorder: EventRecorder, snapshot_path: Path | None = None) -> in
                 self.display_state = self.model.base_state
             if self.overlay_deadline_ms is not None and now_ms >= self.overlay_deadline_ms:
                 self._clear_overlay()
+            self._advance_wander(now_ms, elapsed_ms)
             self._rearm_animation_interval()
             self.update()
 
@@ -650,6 +665,90 @@ def run_visual(recorder: EventRecorder, snapshot_path: Path | None = None) -> in
             self._sync_frame_transition(previous_frame, previous_clip)
             self.update()
             self._schedule_micro()
+
+        # ---------------------------------------------------------------- wander
+        def _advance_wander(self, now_ms: int, elapsed_ms: int) -> None:
+            """Walk the character while a plan is active; arm the next walk when idle."""
+            if self.wander_plan is not None:
+                interrupted = (
+                    self.dragging
+                    or self.model.base_state != "IDLE"
+                    or self.model.overlay_clip_name not in ("walk_left", "walk_right")
+                )
+                if interrupted:
+                    self._finish_wander(save=True)
+                    return
+                if self.wander_target_x is None:
+                    self._finish_wander(save=False)
+                    return
+                if elapsed_ms > 0:
+                    next_x = wander.step_towards(
+                        self.pet_x, self.wander_target_x,
+                        self.wander_plan.speed_px_per_s, elapsed_ms,
+                    )
+                    if next_x != self.pet_x:
+                        self.pet_x = next_x
+                        self._move_to_pet(self.pet_x, self.pet_y)
+                if self.pet_x == self.wander_target_x:
+                    self._finish_wander(save=True)
+                return
+
+            if not self.wander_enabled or self.reduced_motion or self.performance_mode == "static":
+                return
+            if snapshot_path is not None or self.dragging:
+                return
+            if self.model.base_state != "IDLE" or self.model.overlay_clip_name is not None:
+                return
+            if not self.wander_timer.isActive():
+                self.wander_timer.start(wander.next_interval_ms(self.activity_level, random))
+
+        def _maybe_wander(self) -> None:
+            if not self.wander_enabled or self.reduced_motion or self.performance_mode == "static":
+                return
+            if snapshot_path is not None or self.dragging:
+                return
+            if self.model.base_state != "IDLE" or self.model.overlay_clip_name is not None:
+                self.wander_timer.start(2000)
+                return
+            geometry = self._screen_geometry_at(self.pet_x, self.pet_y)
+            if geometry is None:
+                return
+            pet_width, _ = self._pet_size()
+            plan = wander.plan_wander(
+                now_ms=self._now_ms(),
+                last_wander_ms=None,  # the timer above owns the interval
+                interval_ms=0,
+                pet_x=self.pet_x,
+                pet_width=pet_width,
+                screen_width=geometry.width(),
+                rng=random,
+            )
+            if plan is None:
+                self.wander_timer.start(wander.next_interval_ms(self.activity_level, random))
+                return
+            if not self._play_model_overlay(plan.clip_name, allow_fade=False):
+                self.wander_timer.start(wander.next_interval_ms(self.activity_level, random))
+                return
+            self.wander_plan = plan
+            self.wander_target_x = self.pet_x + plan.direction * plan.distance_px
+            self.last_wander_ms = self._now_ms()
+            self.last_tick_ms = self._now_ms()
+            self.update()
+
+        def _finish_wander(self, *, save: bool) -> None:
+            if self.wander_plan is None:
+                return
+            self.wander_plan = None
+            self.wander_target_x = None
+            if self.model.overlay_clip_name in ("walk_left", "walk_right"):
+                previous_frame = self.model.frame
+                previous_clip = self.model.active_clip_name
+                self.model.clear_overlay()
+                self._sync_frame_transition(previous_frame, previous_clip)
+            if save:
+                self._save_layout()
+            self.update()
+            self.wander_timer.start(wander.next_interval_ms(self.activity_level, random))
 
         def _sync_frame_transition(
             self,

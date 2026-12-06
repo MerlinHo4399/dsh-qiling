@@ -4,6 +4,37 @@
 > Entries below `0.1.0` are the pre-rename history of that project plus the local
 > patches applied on top of it; they are kept for traceability.
 
+## 0.2.0 · 2026-12-06
+
+The character can walk across the desktop.
+
+### Added
+
+- Four-phase walk cycle (`walk_left`, `walk_right`), generated with the style lock:
+  Flux img2img from the shipped side frame, denoise 0.8, four standard phases
+  (contact → passing → opposite contact → lift), mirrored for the other direction.
+  Four frames at 83 ms ≈ 333 ms per cycle.
+- `runtime/wander.py`: pure wander planner — 60—120 px per walk, 55 px/s, keeps an
+  8 px margin from the screen edge, gives up when both sides are blocked.
+- Idle wandering in the helper: while the base state is `IDLE` and no overlay is
+  playing, the character walks every 25—45 s (12—25 s on `lively`, 60—120 s on `quiet`),
+  clamped by the available screen width. Dragging, a state change or an interaction
+  interrupts the walk and restores the overlay.
+- `wander` setting (on by default) with a settings-page checkbox and a live CONFIG
+  message, so it can be toggled without restarting the helper.
+
+### Changed
+
+- Style anchors now lock the character design, outfit, palette and rendering but
+  explicitly allow the pose to change; the previous wording also froze the legs and
+  produced eight identical frames.
+- `style_postprocess.py` clears the faint contact shadow models draw under the feet.
+
+### Verified
+
+- JavaScript 207 tests and Python 87 tests pass.
+- Packaged helper visual smoke test and stdin-EOF lifecycle test pass.
+
 ## 0.1.1 · 2026-12-06
 
 Style lock for new character art, plus the packaging and audit follow-ups.

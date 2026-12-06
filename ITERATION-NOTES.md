@@ -68,9 +68,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/upgrade.ps1
 
 ## 下一步方向
 
-1. 行走（素材评估已完成：源库**没有**站立侧身行走，建议先做正面踏步路线，见 [docs/walk-feasibility.md](docs/walk-feasibility.md)）；
-2. AI 对话 / 本地小模型；
-3. 长期记忆与生活系统（建议另立插件）。
+1. ~~行走~~（0.2.0 已落地：四相位 `walk_left`/`walk_right` + 空闲漫游调度，见 `docs/walk-feasibility.md` 末尾的实施记录）；
+2. 行走的收尾项：起停过渡帧（现在 idle ↔ walk 是硬切）、左右翻转与镜像的一致性检查；
+3. AI 对话 / 本地小模型；
+4. 长期记忆与生活系统（建议另立插件）。
 
 ## 画风锁（0.1.0 新增）
 

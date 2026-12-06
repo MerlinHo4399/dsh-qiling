@@ -3669,6 +3669,38 @@
         "endFrame": 241,
         "frameCount": 241
       }
+    },
+    "walk_left": {
+      "frames": [
+        "walk_left/walk_left_001.webp",
+        "walk_left/walk_left_002.webp",
+        "walk_left/walk_left_003.webp",
+        "walk_left/walk_left_004.webp"
+      ],
+      "frameMs": 83,
+      "loop": true,
+      "source": {
+        "kind": "generated",
+        "method": "flux-img2img-four-phase",
+        "seed": 821,
+        "mirror": false
+      }
+    },
+    "walk_right": {
+      "frames": [
+        "walk_right/walk_right_001.webp",
+        "walk_right/walk_right_002.webp",
+        "walk_right/walk_right_003.webp",
+        "walk_right/walk_right_004.webp"
+      ],
+      "frameMs": 83,
+      "loop": true,
+      "source": {
+        "kind": "generated",
+        "method": "flux-img2img-four-phase",
+        "seed": 821,
+        "mirror": true
+      }
     }
   },
   "stateMap": {

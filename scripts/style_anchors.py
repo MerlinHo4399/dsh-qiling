@@ -19,7 +19,8 @@ ANCHORS = {
         "chibi anime maid girl, about 1:3.2 head-to-body ratio, long deep indigo-blue wavy hair "
         "with pale violet hard-edged highlight bands, white lace frilled headdress, small pale-blue "
         "ribbon bow on the right side of the head, dark navy maid dress with white apron and frills, "
-        "pale blue whale tail behind her, brown mary-jane shoes"
+        "a pale blue whale tail that stays clearly visible behind her and sweeps out past the "
+        "silhouette, brown mary-jane shoes"
     ),
     "lock_phrase": (
         "Keep the character design, outfit, palette and rendering style identical to Image 1, "
@@ -59,43 +60,49 @@ ANCHORS = {
         },
         # 标准走路循环四相位（左向母版），姿势结构参照通用 walk cycle 构成
         "walk_contact": {
-            "text": "standing in LEFT PROFILE facing left, walk cycle contact pose: front leg straight and planted heel first, back leg fully extended behind with the toe still on the ground, arms swung opposite to the legs",
+            "text": "standing in LEFT PROFILE facing left, walk cycle contact pose: front leg straight and planted heel first, back leg fully extended behind with the toe still on the ground, near arm swinging clearly forward and far arm swinging clearly back, both hands visible",
             "emotion": "calm, focused",
             "camera": "eye-level side view, full body",
             "constraints": [
                 "both feet touch the same ground line",
                 "front foot flat on the ground, back toe just leaving",
                 "body upright, no lean, no crouch",
+                "the pale blue whale tail is clearly visible behind the hips, sweeping out past the skirt",
+                "nothing is drawn beneath the feet: empty background, no shadow, no ground",
             ],
         },
         "walk_passing": {
-            "text": "standing in LEFT PROFILE facing left, walk cycle passing pose: front leg straight and supporting the body, back leg passing under the body with the knee raised and the foot off the ground, body at the highest point of the step",
+            "text": "standing in LEFT PROFILE facing left, walk cycle passing pose: front leg straight and supporting the body, back leg passing under the body with the knee raised and the foot off the ground, arms near the body but visibly apart, both hands visible",
             "emotion": "calm, focused",
             "camera": "eye-level side view, full body",
             "constraints": [
                 "supporting foot flat on the ground line",
                 "lifted foot fully off the ground, no toe contact",
-                "arms neutral, close to the body",
+                "the pale blue whale tail is clearly visible behind the hips",
+                "nothing is drawn beneath the feet: empty background, no shadow, no ground",
             ],
         },
         "walk_opposite_contact": {
-            "text": "standing in LEFT PROFILE facing left, walk cycle opposite contact pose: the OTHER leg now straight and planted forward, the previous front leg fully extended behind with the toe on the ground, arms swung opposite to the legs",
+            "text": "standing in LEFT PROFILE facing left, walk cycle opposite contact pose: the OTHER leg now straight and planted forward, the previous front leg fully extended behind with the toe on the ground, near arm swinging clearly back and far arm swinging clearly forward, both hands visible",
             "emotion": "calm, focused",
             "camera": "eye-level side view, full body",
             "constraints": [
                 "both feet touch the same ground line",
                 "mirror of the first contact pose but with the legs swapped",
                 "body upright, no lean, no crouch",
+                "the pale blue whale tail is clearly visible behind the hips, sweeping out past the skirt",
+                "nothing is drawn beneath the feet: empty background, no shadow, no ground",
             ],
         },
         "walk_lift": {
-            "text": "standing in LEFT PROFILE facing left, walk cycle lift pose: rear leg lifting off the ground with the knee bending forward, supporting leg straight, body slightly lower than the passing pose",
+            "text": "standing in LEFT PROFILE facing left, walk cycle lift pose: rear leg lifting off the ground with the knee bending forward, supporting leg straight, one arm swinging forward and the other back, both hands visible",
             "emotion": "calm, focused",
             "camera": "eye-level side view, full body",
             "constraints": [
                 "supporting foot flat on the ground line",
                 "lifting foot just above the ground, toes pointed down",
-                "arms swinging back to neutral",
+                "the pale blue whale tail is clearly visible behind the hips",
+                "nothing is drawn beneath the feet: empty background, no shadow, no ground",
             ],
         },
         "wave": {
@@ -124,7 +131,8 @@ PROMPT = {
         "hair highlights are hard-edged bands, not smooth gradients",
         "outline color #1B1B2D and uniform width",
         "fully transparent background, character only",
-        "no text, no watermark, no sticker border, no drop shadow, no ground shadow",
+        "empty space beneath the feet, nothing drawn under them",
+        "no text, no watermark, no sticker border, no drop shadow",
     ],
     "negative": [
         "soft shading",
