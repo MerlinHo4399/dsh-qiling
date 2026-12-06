@@ -48,4 +48,16 @@ const plan = buildInstallPlan({
   scriptPath: resolve(root, 'scripts', 'upgrade.ps1'),
 })
 
-process.stdout.write(`${JSON.stringify(plan, null, 2)}\n`)
+process.stdout.write(`${serialize(plan, argv.includes('--ascii'))}\n`)
+
+/**
+ * Windows PowerShell 5.1 decodes a native command's stdout with the console code
+ * page (GBK/936 on Chinese Windows), which can eat the quote characters inside
+ * UTF-8 Chinese text and make `ConvertFrom-Json` fail at the first non-ASCII
+ * field. `--ascii` emits \uXXXX escapes so the bytes are encoding-agnostic.
+ */
+function serialize(value, asciiOnly) {
+  const text = JSON.stringify(value, null, 2)
+  if (!asciiOnly) return text
+  return text.replace(/[\u007f-\uffff]/g, (character) => `\\u${character.charCodeAt(0).toString(16).padStart(4, '0')}`)
+}

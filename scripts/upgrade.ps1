@@ -1,4 +1,4 @@
-﻿param(
+param(
   [string]$Profile,
   [string]$Dsh,
   [switch]$Check,
@@ -16,7 +16,10 @@ if (-not $node) {
 
 function Get-InstallPlan {
   param([string]$ProfileName)
-  $arguments = @((Join-Path $PSScriptRoot 'install-plan.mjs'))
+  # --ascii keeps the JSON pure ASCII: Windows PowerShell 5.1 decodes native
+  # stdout with the console code page and otherwise corrupts UTF-8 Chinese text
+  # (and the quotes around it), which broke ConvertFrom-Json.
+  $arguments = @((Join-Path $PSScriptRoot 'install-plan.mjs'), '--ascii')
   if ($ProfileName) {
     $arguments += @('--profile', $ProfileName)
   }
@@ -24,7 +27,7 @@ function Get-InstallPlan {
   if ($LASTEXITCODE -ne 0) {
     throw "install-plan.mjs failed with exit code $LASTEXITCODE"
   }
-  return $json | ConvertFrom-Json
+  return ($json -join "`n") | ConvertFrom-Json
 }
 
 function Resolve-DshCli {
