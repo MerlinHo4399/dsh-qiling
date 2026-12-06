@@ -4,6 +4,36 @@
 > Entries below `0.1.0` are the pre-rename history of that project plus the local
 > patches applied on top of it; they are kept for traceability.
 
+## 0.1.1 · 2026-12-06
+
+Style lock for new character art, plus the packaging and audit follow-ups.
+
+### Added
+
+- `style/` and `scripts/style_*.py`: a measurable art-style spec extracted from the
+  shipped frames (outline, flat shading, palette, colour tone, alpha, silhouette),
+  a prompt builder with a booster/drift word lint, a white-key/postprocess step for
+  generated frames, and a six-axis acceptance check with exit codes `0/2/3`.
+- `skills/qiling-style/`: the same workflow packaged as a repo skill, with the
+  acceptance rubric and prompting rules as references.
+- `docs/style-lock.md` and `docs/security-audit.md`: how the style drift happened,
+  the thresholds, and the upstream comparison plus binary-provenance record.
+
+### Changed
+
+- Rebuilt the Windows helper from source with the audited tree
+  (`D50BD0B8…` → `6FB0433D…`); behaviour was compared against the previous build by
+  rendering the same snapshot from both binaries and matching the output hash.
+  PyInstaller output is not byte-reproducible, so the check is behavioural.
+- `package.json` `files` now excludes `__pycache__`/`*.pyc` from the tarball.
+
+### Verified
+
+- JavaScript 206 tests and Python 72 tests pass.
+- Packaged tarball: 3,574 entries, no `.build/`, no tests, no bytecode caches; the
+  bundled Windows helper matches the rebuilt binary and the Linux helper matches
+  the upstream release byte for byte.
+
 ## 0.1.0 · 2026-12-06
 
 The first release under the name **器灵 / Qiling**.
