@@ -65,6 +65,18 @@
 | 摸头 | 闭眼，绿珠晃动 | head_pat |
 | 戳/尾巴位 | 沿用 | poke |
 
+## 生成链路（已验证）
+
+| 项 | 结论 |
+| --- | --- |
+| 模型 | **Animagine XL 4.0 Opt**（SDXL，OpenRAIL++，可商用）明显优于 Flux dev fp8：线条更厚、平涂更干净、二次元比例更准 |
+| 关键 tag | `chibi, white hair, two-tone hair, black hair tips, black dress, white lace trim, green eyes, flat color, cel shading, thick outlines` |
+| 负向 | `green hair, colored shadow, ground shadow, cast shadow, realistic, 3d, gradient`（不加会把阴影染成青色） |
+| 参数 | `euler_ancestral` / 28 steps / cfg 6 / 832×1024，单张约 10 秒 |
+| 下载 | `hf-mirror.com` 可直连（Civitai/HuggingFace 在本机不可达） |
+
+实测：`two-tone hair` + `black hair tips` 能把"上白下墨"的发梢做出来；纯自然语言描述做不到。
+
 ## 禁止清单
 
 - ✗ 兽耳、尾巴、女仆装、围裙（旧形象识别点全部不带）
