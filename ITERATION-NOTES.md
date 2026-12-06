@@ -68,6 +68,6 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/upgrade.ps1
 
 ## 下一步方向
 
-1. 三视图行走 / 喂食（素材可行性已评估：**可行，无需新美术**，见 [docs/walk-feasibility.md](docs/walk-feasibility.md)）；
+1. 行走（素材评估已完成：源库**没有**站立侧身行走，建议先做正面踏步路线，见 [docs/walk-feasibility.md](docs/walk-feasibility.md)）；
 2. AI 对话 / 本地小模型；
 3. 长期记忆与生活系统（建议另立插件）。
