@@ -68,10 +68,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/upgrade.ps1
 
 ## 下一步方向
 
-1. ~~行走~~（0.2.0 已落地：四相位 `walk_left`/`walk_right` + 空闲漫游调度，见 `docs/walk-feasibility.md` 末尾的实施记录）；
-2. 行走的收尾项：起停过渡帧（现在 idle ↔ walk 是硬切）、左右翻转与镜像的一致性检查；
-3. AI 对话 / 本地小模型；
-4. 长期记忆与生活系统（建议另立插件）。
+1. ~行走~（0.2.0 已落地：四相位 `walk_left`/`walk_right` + 空闲漫游调度，见 `docs/walk-feasibility.md` 末尾的实施记录）；
+2. 行走的收尾项：起停过渡帧（现在 idle ↔ walk 是硬切）、循环从 4 帧加密到 6—8 帧；约 1 天；
+3. **Blender 路线（已评估，暂缓）**：纯 3D 完全一致约 12—25 个工作日且达不到逐像素一致；混合方案（3D 出姿势 + Flux 上色）约 2—3 天。触发条件与工时明细见 [docs/blender-roadmap.md](docs/blender-roadmap.md)；
+4. AI 对话 / 本地小模型；
+5. 长期记忆与生活系统（建议另立插件）。
 
 ## 画风锁（0.1.0 新增）
 
