@@ -726,6 +726,12 @@ def run_visual(recorder: EventRecorder, snapshot_path: Path | None = None) -> in
             if plan is None:
                 self.wander_timer.start(wander.next_interval_ms(self.activity_level, random))
                 return
+            # The walk clips already carry the facing direction. The edge-snap
+            # mirror would flip them, making the character moonwalk away from
+            # the edge it was snapped to, so drop the mirror for the walk.
+            if self.flipped:
+                self.flipped = False
+                self.update()
             if not self._play_model_overlay(plan.clip_name, allow_fade=False):
                 self.wander_timer.start(wander.next_interval_ms(self.activity_level, random))
                 return

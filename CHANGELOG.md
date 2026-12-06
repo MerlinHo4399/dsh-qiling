@@ -4,6 +4,15 @@
 > Entries below `0.1.0` are the pre-rename history of that project plus the local
 > patches applied on top of it; they are kept for traceability.
 
+## 0.2.1 · 2026-12-06
+
+### Fixed
+
+- Walking the wrong way after an edge snap: the character is mirrored when it is
+  dragged to the left edge, and that mirror also flipped the directional walk
+  clips, so a `walk_right` played as a moonwalk. The mirror is now dropped when a
+  walk starts; the walk clips carry the facing direction themselves.
+
 ## 0.2.0 · 2026-12-06
 
 The character can walk across the desktop.
