@@ -27,5 +27,11 @@
 ## 测试基线
 
 - JS：206 个用例（`test/*.test.js`）。
-- Python：60 个用例（`runtime/tests/`）。
+- Python：72 个用例（`runtime/tests/`，含 `test_qiling_style.py` 的画风锁用例）。
 - 任何改动都要保持两者全绿，并补充覆盖新行为的用例。
+
+## 素材与画风
+
+- 新动作素材必须过画风锁：`python scripts/style_extract.py`（素材变了才跑）→ `scripts/style_prompt.py` 出提示词 →
+  生成 → `scripts/style_postprocess.py` → `scripts/style_check.py`，`fail` 不许进 `assets/pet/`。
+- 规则与阈值见 `docs/style-lock.md`；阈值由参考帧自动推导，改素材后不要手改 `thresholds`。

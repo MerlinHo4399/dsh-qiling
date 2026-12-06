@@ -71,3 +71,15 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/upgrade.ps1
 1. 行走（素材评估已完成：源库**没有**站立侧身行走，建议先做正面踏步路线，见 [docs/walk-feasibility.md](docs/walk-feasibility.md)）；
 2. AI 对话 / 本地小模型；
 3. 长期记忆与生活系统（建议另立插件）。
+
+## 画风锁（0.1.0 新增）
+
+新增 `style/` + `scripts/style_*.py`：把「生成画风要和现有素材一致」做成可量化验收，详见
+[docs/style-lock.md](docs/style-lock.md)。要点：
+
+- `style/qiling-style.json`：从 36 张现有帧量出的指标区间 + 人工锚点 + 提示词素材；
+- `scripts/style_prompt.py`：提示词唯一入口（带禁词 lint，Flux 下负面词无效所以约束写正向）；
+- `scripts/style_check.py`：六维打分（线稿/平涂/调色板/色调/透明/剪影），`pass/marginal/fail` + 退出码；
+- `scripts/style_postprocess.py`：白底键出 + 412×344 画布，验收前必经；
+- 实测：现有帧 100 分，旧实验图 20 / 77 分，画风锁后重生成 100 分。
+

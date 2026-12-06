@@ -1,0 +1,116 @@
+#!/usr/bin/env python3
+"""把人工锚点写进 style/qiling-style.json（由 style_extract 保留，不会被覆盖）。
+
+锚点来自 image-prompt-reverse 的「3—5 个视觉锚点」做法：只写看得见的特征，
+不写「可爱」「精致」这类空词；写的是线宽、颜色、比例、高光形状。
+"""
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from style.qiling_style import load_spec, save_spec  # noqa: E402
+
+ANCHORS = {
+    "character": (
+        "chibi anime maid girl, about 1:3.2 head-to-body ratio, long deep indigo-blue wavy hair "
+        "with pale violet hard-edged highlight bands, white lace frilled headdress, small pale-blue "
+        "ribbon bow on the right side of the head, dark navy maid dress with white apron and frills, "
+        "pale blue whale tail behind her, brown mary-jane shoes"
+    ),
+    "lock_phrase": "Keep the character, palette and rendering identical to Image 1.",
+    "style_mode": "日系Q版游戏立绘，赛璐璐平涂（cel shading），闭合深色线稿，无厚涂无渐变光晕",
+    "mood": "安静、软萌、清爽",
+    "outfit": "藏青女仆裙（#32344F）+ 白色围裙与蕾丝边（#E3D8DA）+ 浅蓝蝴蝶结（#667EAE）",
+    "outfit_detail": "布料边缘清晰，褶皱用线表达而不是用渐变；围裙上有鲸鱼刺绣",
+    "accessory": "白色蕾丝头饰、浅蓝蝴蝶结、蓝色鲸尾、棕色小皮鞋",
+    "material": [
+        "皮肤：平涂肤色 + 两颊硬边腮红，无柔光",
+        "头发：底色块 + 2—3 条硬边高光带，禁止柔光渐变",
+        "布料：清晰边缘 + 线稿褶皱，禁止体积光与辉光",
+    ],
+    "color": {
+        "整体色调": "藏青 #32344F、靛蓝 #4B5B8E、白 #E3D8DA 为主，浅蓝 #667EAE 点缀",
+        "对比度": "中低对比、平涂、无 HDR、无辉光",
+        "特殊效果": "无。禁止光晕、粒子、镜头光斑、贴纸白边",
+    },
+    "slots": {
+        "idle": {
+            "text": "standing front view, neutral idle pose, arms slightly out at her sides",
+            "emotion": "calm",
+            "camera": "eye-level front view",
+            "constraints": ["both feet visible and on the same baseline"],
+        },
+        "walk_side": {
+            "text": "standing in LEFT PROFILE, mid-stride walk pose, one leg forward one leg back, arms swinging opposite to the legs",
+            "emotion": "focused, calm",
+            "camera": "eye-level side view, full body",
+            "constraints": [
+                "feet stay on the same ground line",
+                "tail trails behind the body",
+                "profile face keeps the same eye shape as the reference",
+            ],
+        },
+        "wave": {
+            "text": "front view, raising her right hand to wave hello, other hand at her side",
+            "emotion": "friendly",
+            "camera": "eye-level front view",
+            "constraints": ["hand fully visible, five fingers, no extra limbs"],
+        },
+        "head_pat": {
+            "text": "front view, closing her eyes happily while being patted on the head, both hands down",
+            "emotion": "happy, relaxed",
+            "camera": "eye-level front view",
+            "constraints": ["eyes closed as curved lines, mouth small"],
+        },
+    },
+}
+
+PROMPT = {
+    "positive_core": (
+        "flat cel shading, closed dark-navy outline of uniform 2px width, flat color fills, "
+        "hard-edged shadow shapes, clean edges, no gradient, no soft airbrush"
+    ),
+    "constraints": [
+        "same palette as the reference image: navy #32344F, indigo #4B5B8E, white #E3D8DA, pale blue #667EAE",
+        "same brightness and saturation as the reference image",
+        "hair highlights are hard-edged bands, not smooth gradients",
+        "outline color #1B1B2D and uniform width",
+        "fully transparent background, character only",
+        "no text, no watermark, no sticker border, no drop shadow, no ground shadow",
+    ],
+    "negative": [
+        "soft shading",
+        "painterly",
+        "airbrushed",
+        "gradient hair",
+        "glow",
+        "bloom",
+        "volumetric light",
+        "3D render",
+        "realistic",
+        "text",
+        "watermark",
+        "sticker outline",
+        "drop shadow",
+        "grid background",
+        "white background",
+    ],
+}
+
+
+def main() -> int:
+    spec_path = ROOT / "style" / "qiling-style.json"
+    spec = load_spec(spec_path)
+    spec["anchors"] = ANCHORS
+    spec["prompt"] = PROMPT
+    save_spec(spec, spec_path)
+    print(f"anchors written: {spec_path}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

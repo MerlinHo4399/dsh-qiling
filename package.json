@@ -31,6 +31,12 @@
                   "scripts/test-packaged-helper.mjs",
                   "scripts/install-plan.mjs",
                   "scripts/upgrade.ps1",
+                  "scripts/style_extract.py",
+                  "scripts/style_anchors.py",
+                  "scripts/style_prompt.py",
+                  "scripts/style_check.py",
+                  "scripts/style_postprocess.py",
+                  "style/",
                   "assets/pet/",
                   "assets/dsh-pet-LICENSE.txt",
                   "assets/pet-manifest.json",
@@ -40,6 +46,7 @@
                   "assets/cursors/",
                   "docs/UPDATING.md",
                   "docs/animation-behavior.md",
+                  "docs/style-lock.md",
                   "docs/images/",
                   "cordis.patch.yml",
                   "requirements.txt",
@@ -72,7 +79,12 @@
                     "build:helper:windows":  "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-helper.ps1",
                     "build:helper:linux":  "bash scripts/build-helper.sh",
                     "build:helper:darwin":  "bash native/macos/build.sh",
-                    "test:helper:packaged":  "node scripts/test-packaged-helper.mjs"
+                    "test:helper:packaged":  "node scripts/test-packaged-helper.mjs",
+                    "style:extract":  "node scripts/run-python.mjs scripts/style_extract.py",
+                    "style:anchors":  "node scripts/run-python.mjs scripts/style_anchors.py",
+                    "style:prompt":  "node scripts/run-python.mjs scripts/style_prompt.py",
+                    "style:check":  "node scripts/run-python.mjs scripts/style_check.py",
+                    "style:postprocess":  "node scripts/run-python.mjs scripts/style_postprocess.py"
                 },
     "dsh":  {
                 "client":  {

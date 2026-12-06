@@ -1,0 +1,293 @@
+{
+  "schema": "qiling-style/1",
+  "name": "器灵 · 画风锁",
+  "version": "0.1.0",
+  "anchors": {
+    "character": "chibi anime maid girl, about 1:3.2 head-to-body ratio, long deep indigo-blue wavy hair with pale violet hard-edged highlight bands, white lace frilled headdress, small pale-blue ribbon bow on the right side of the head, dark navy maid dress with white apron and frills, pale blue whale tail behind her, brown mary-jane shoes",
+    "lock_phrase": "Keep the character, palette and rendering identical to Image 1.",
+    "style_mode": "日系Q版游戏立绘，赛璐璐平涂（cel shading），闭合深色线稿，无厚涂无渐变光晕",
+    "mood": "安静、软萌、清爽",
+    "outfit": "藏青女仆裙（#32344F）+ 白色围裙与蕾丝边（#E3D8DA）+ 浅蓝蝴蝶结（#667EAE）",
+    "outfit_detail": "布料边缘清晰，褶皱用线表达而不是用渐变；围裙上有鲸鱼刺绣",
+    "accessory": "白色蕾丝头饰、浅蓝蝴蝶结、蓝色鲸尾、棕色小皮鞋",
+    "material": [
+      "皮肤：平涂肤色 + 两颊硬边腮红，无柔光",
+      "头发：底色块 + 2—3 条硬边高光带，禁止柔光渐变",
+      "布料：清晰边缘 + 线稿褶皱，禁止体积光与辉光"
+    ],
+    "color": {
+      "整体色调": "藏青 #32344F、靛蓝 #4B5B8E、白 #E3D8DA 为主，浅蓝 #667EAE 点缀",
+      "对比度": "中低对比、平涂、无 HDR、无辉光",
+      "特殊效果": "无。禁止光晕、粒子、镜头光斑、贴纸白边"
+    },
+    "slots": {
+      "idle": {
+        "text": "standing front view, neutral idle pose, arms slightly out at her sides",
+        "emotion": "calm",
+        "camera": "eye-level front view",
+        "constraints": [
+          "both feet visible and on the same baseline"
+        ]
+      },
+      "walk_side": {
+        "text": "standing in LEFT PROFILE, mid-stride walk pose, one leg forward one leg back, arms swinging opposite to the legs",
+        "emotion": "focused, calm",
+        "camera": "eye-level side view, full body",
+        "constraints": [
+          "feet stay on the same ground line",
+          "tail trails behind the body",
+          "profile face keeps the same eye shape as the reference"
+        ]
+      },
+      "wave": {
+        "text": "front view, raising her right hand to wave hello, other hand at her side",
+        "emotion": "friendly",
+        "camera": "eye-level front view",
+        "constraints": [
+          "hand fully visible, five fingers, no extra limbs"
+        ]
+      },
+      "head_pat": {
+        "text": "front view, closing her eyes happily while being patted on the head, both hands down",
+        "emotion": "happy, relaxed",
+        "camera": "eye-level front view",
+        "constraints": [
+          "eyes closed as curved lines, mouth small"
+        ]
+      }
+    }
+  },
+  "metrics": {
+    "frames": 36,
+    "alpha": {
+      "transparent_fraction": [
+        0.3083,
+        0.3259,
+        0.5459
+      ]
+    },
+    "outline": {
+      "ring_luma_ratio": [
+        0.9213,
+        0.9692,
+        1.2714
+      ],
+      "dark_band_fraction": [
+        0.184,
+        0.2719,
+        0.3387
+      ],
+      "mean_gradient": [
+        13.8805,
+        14.7855,
+        15.896
+      ],
+      "edge_density": [
+        0.0952,
+        0.1041,
+        0.1154
+      ]
+    },
+    "flat": {
+      "flat_fraction": [
+        0.1752,
+        0.2039,
+        0.2371
+      ]
+    },
+    "geometry": {
+      "bbox_aspect": [
+        0.7654,
+        0.8,
+        1.2972
+      ],
+      "fill_ratio": [
+        0.4541,
+        0.6741,
+        0.6937
+      ],
+      "width_profile": [
+        0.44,
+        0.674,
+        0.769,
+        0.824,
+        0.99,
+        0.881,
+        0.94,
+        0.967,
+        0.913,
+        0.546
+      ],
+      "profile_spread_p95": 0.2281,
+      "widest_band": [
+        1.75,
+        4.0,
+        7.0
+      ]
+    },
+    "color": {
+      "saturation": [
+        0.1548,
+        0.1714,
+        0.1831
+      ],
+      "value": [
+        0.4195,
+        0.4395,
+        0.4714
+      ]
+    },
+    "palette": [
+      {
+        "hex": "#4B5B8E",
+        "share": 0.3417
+      },
+      {
+        "hex": "#E3D8DB",
+        "share": 0.16
+      },
+      {
+        "hex": "#323554",
+        "share": 0.1581
+      },
+      {
+        "hex": "#657EAE",
+        "share": 0.0764
+      },
+      {
+        "hex": "#B4B0B6",
+        "share": 0.0702
+      },
+      {
+        "hex": "#1C1C2E",
+        "share": 0.0652
+      },
+      {
+        "hex": "#534F5F",
+        "share": 0.0486
+      },
+      {
+        "hex": "#767281",
+        "share": 0.0222
+      },
+      {
+        "hex": "#8B8693",
+        "share": 0.0181
+      },
+      {
+        "hex": "#323D6C",
+        "share": 0.0095
+      },
+      {
+        "hex": "#989D91",
+        "share": 0.0085
+      },
+      {
+        "hex": "#6C6365",
+        "share": 0.005
+      }
+    ],
+    "sources": [
+      "idle/idle_001.webp",
+      "idle/idle_061.webp",
+      "idle/idle_121.webp",
+      "idle/idle_182.webp",
+      "working/working_001.webp",
+      "working/working_061.webp",
+      "working/working_121.webp",
+      "working/working_182.webp",
+      "thinking/thinking_001.webp",
+      "thinking/thinking_061.webp",
+      "thinking/thinking_121.webp",
+      "thinking/thinking_182.webp",
+      "waiting/waiting_001.webp",
+      "waiting/waiting_061.webp",
+      "waiting/waiting_121.webp",
+      "waiting/waiting_182.webp",
+      "success/success_001.webp",
+      "success/success_061.webp",
+      "success/success_121.webp",
+      "success/success_182.webp",
+      "head_pat/head_pat_001.webp",
+      "head_pat/head_pat_061.webp",
+      "head_pat/head_pat_121.webp",
+      "head_pat/head_pat_182.webp",
+      "poke/poke_001.webp",
+      "poke/poke_061.webp",
+      "poke/poke_121.webp",
+      "poke/poke_182.webp",
+      "tail/tail_001.webp",
+      "tail/tail_061.webp",
+      "tail/tail_121.webp",
+      "tail/tail_182.webp",
+      "eat_token/eat_token_001.webp",
+      "eat_token/eat_token_061.webp",
+      "eat_token/eat_token_121.webp",
+      "eat_token/eat_token_182.webp"
+    ]
+  },
+  "thresholds": {
+    "outline_dark_band": [
+      0.1472,
+      1.0
+    ],
+    "outline_ring_ratio": [
+      0.8292,
+      0.99
+    ],
+    "flat_fraction": [
+      0.1542,
+      1.0
+    ],
+    "edge_density": [
+      0.0,
+      0.2058
+    ],
+    "palette_delta": 14.0,
+    "transparent_fraction": [
+      0.2466,
+      1.0
+    ],
+    "width_profile_l1": 0.365,
+    "bbox_aspect_range": [
+      0.6506,
+      1.4918
+    ],
+    "saturation_range": [
+      0.1316,
+      0.2197
+    ],
+    "value_range": [
+      0.3734,
+      0.5468
+    ]
+  },
+  "prompt": {
+    "positive_core": "flat cel shading, closed dark-navy outline of uniform 2px width, flat color fills, hard-edged shadow shapes, clean edges, no gradient, no soft airbrush",
+    "constraints": [
+      "same palette as the reference image: navy #32344F, indigo #4B5B8E, white #E3D8DA, pale blue #667EAE",
+      "same brightness and saturation as the reference image",
+      "hair highlights are hard-edged bands, not smooth gradients",
+      "outline color #1B1B2D and uniform width",
+      "fully transparent background, character only",
+      "no text, no watermark, no sticker border, no drop shadow, no ground shadow"
+    ],
+    "negative": [
+      "soft shading",
+      "painterly",
+      "airbrushed",
+      "gradient hair",
+      "glow",
+      "bloom",
+      "volumetric light",
+      "3D render",
+      "realistic",
+      "text",
+      "watermark",
+      "sticker outline",
+      "drop shadow",
+      "grid background",
+      "white background"
+    ]
+  }
+}
