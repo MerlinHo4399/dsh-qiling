@@ -25,13 +25,29 @@ WEBP_QUALITY = 68
 
 
 def key_white(image: Image.Image) -> Image.Image:
-    """把近白背景转成 alpha；暗色像素（头发/描边）保持不透明。"""
+    """把近白背景转成 alpha；暗色像素（头发/描边）保持不透明。
+
+    生成模型经常在脚下画一圈淡阴影（灰/粉、低饱和、偏亮）。它会被键白保留成半透明
+    灰块，叠在桌面上显脏。这里按“底部 12% 高度带 + 亮 + 低饱和”清掉，鞋子和裙摆
+    是深色/高饱和，不会被误伤。
+    """
     array = np.array(image.convert("RGBA")).astype(np.float32)
     rgb = array[:, :, :3]
     peak = rgb.min(axis=2)
     alpha = np.clip((246.0 - peak) / 18.0, 0.0, 1.0) * 255.0
     dark = rgb.max(axis=2) < 200
     alpha[dark] = 255.0
+
+    rows = np.where(alpha.max(axis=1) > 10)[0]
+    if rows.size:
+        top, bottom = int(rows.min()), int(rows.max())
+        band_start = bottom - max(1, int(round((bottom - top + 1) * 0.12)))
+        band = slice(band_start, bottom + 1)
+        value = rgb[band].max(axis=2) / 255.0
+        saturation = (rgb[band].max(axis=2) - rgb[band].min(axis=2)) / 255.0
+        shadow = (value > 0.70) & (saturation < 0.13)
+        alpha[band][shadow] = 0.0
+
     array[:, :, 3] = alpha
     return Image.fromarray(array.astype(np.uint8), mode="RGBA")
 
