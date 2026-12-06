@@ -47,6 +47,7 @@
                   "docs/UPDATING.md",
                   "docs/animation-behavior.md",
                   "docs/style-lock.md",
+                  "docs/security-audit.md",
                   "docs/images/",
                   "cordis.patch.yml",
                   "requirements.txt",
