@@ -1,7 +1,7 @@
-{
+﻿{
     "name":  "dsh-qiling",
     "version":  "0.2.1",
-    "description":  "A desktop-native Qiling (器灵) companion driven by DeepSeek Harness session events.",
+    "description":  "A desktop-native Qiling (鍣ㄧ伒) companion driven by DeepSeek Harness session events.",
     "author":  "MerlinHo4399",
     "type":  "module",
     "main":  "src/index.js",
@@ -52,6 +52,8 @@
                   "docs/style-lock.md",
                   "docs/security-audit.md",
                   "docs/blender-roadmap.md",
+                  "docs/character-arxiang.md",
+                  "docs/naming.md",
                   "docs/images/",
                   "cordis.patch.yml",
                   "requirements.txt",
@@ -122,3 +124,4 @@
                       },
     "license":  "SEE LICENSE IN ASSET_LICENSE.md"
 }
+

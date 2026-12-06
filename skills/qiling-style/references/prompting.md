@@ -49,6 +49,18 @@ Keep the character, palette and rendering identical to Image 1 (<path>).
 - 渲染规则固定包含：`flat cel shading`、`closed outline`、`flat color fills`、
   `hard-edged shadow shapes`、`transparent background`。
 
+## 「不要某个特征」必须用构图锁，不能靠文字
+
+Flux 的先验极强：写 `no eyes`、`faceless` 也照样会长出眼睛——因为否定词在 cfg=1.0 下不生效，
+而"吉祥物"这个类别先验会自动补一张脸。
+
+实测（2026-12-06，阿响概念）：
+- 纯文字 `chibi mascot, NO eyes` → 三张全带大眼睛和腮红；
+- 改用 `faceless creature, no facial features whatsoever` → 仍然长出两个点眼，甚至多出细腿；
+- 自己画一张平涂底稿（无脸、无腿、锁定轮廓）再 img2img **denoise 0.42** → 特征 100% 保留。
+
+结论：**要"没有某样东西"，就把那样东西从底稿里拿掉**，别在提示词里求它别出现。
+
 ## 常见误区
 
 | 误区 | 后果 |
