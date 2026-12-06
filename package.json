@@ -37,6 +37,8 @@
                   "scripts/style_check.py",
                   "scripts/style_postprocess.py",
                   "style/",
+                  "!style/**/__pycache__/",
+                  "!style/**/*.pyc",
                   "skills/",
                   "assets/pet/",
                   "assets/dsh-pet-LICENSE.txt",
