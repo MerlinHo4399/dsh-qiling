@@ -21,7 +21,10 @@ ANCHORS = {
         "ribbon bow on the right side of the head, dark navy maid dress with white apron and frills, "
         "pale blue whale tail behind her, brown mary-jane shoes"
     ),
-    "lock_phrase": "Keep the character, palette and rendering identical to Image 1.",
+    "lock_phrase": (
+        "Keep the character design, outfit, palette and rendering style identical to Image 1, "
+        "but change the body pose, leg positions and arm positions exactly as described below."
+    ),
     "style_mode": "日系Q版游戏立绘，赛璐璐平涂（cel shading），闭合深色线稿，无厚涂无渐变光晕",
     "mood": "安静、软萌、清爽",
     "outfit": "藏青女仆裙（#32344F）+ 白色围裙与蕾丝边（#E3D8DA）+ 浅蓝蝴蝶结（#667EAE）",
@@ -52,6 +55,47 @@ ANCHORS = {
                 "feet stay on the same ground line",
                 "tail trails behind the body",
                 "profile face keeps the same eye shape as the reference",
+            ],
+        },
+        # 标准走路循环四相位（左向母版），姿势结构参照通用 walk cycle 构成
+        "walk_contact": {
+            "text": "standing in LEFT PROFILE facing left, walk cycle contact pose: front leg straight and planted heel first, back leg fully extended behind with the toe still on the ground, arms swung opposite to the legs",
+            "emotion": "calm, focused",
+            "camera": "eye-level side view, full body",
+            "constraints": [
+                "both feet touch the same ground line",
+                "front foot flat on the ground, back toe just leaving",
+                "body upright, no lean, no crouch",
+            ],
+        },
+        "walk_passing": {
+            "text": "standing in LEFT PROFILE facing left, walk cycle passing pose: front leg straight and supporting the body, back leg passing under the body with the knee raised and the foot off the ground, body at the highest point of the step",
+            "emotion": "calm, focused",
+            "camera": "eye-level side view, full body",
+            "constraints": [
+                "supporting foot flat on the ground line",
+                "lifted foot fully off the ground, no toe contact",
+                "arms neutral, close to the body",
+            ],
+        },
+        "walk_opposite_contact": {
+            "text": "standing in LEFT PROFILE facing left, walk cycle opposite contact pose: the OTHER leg now straight and planted forward, the previous front leg fully extended behind with the toe on the ground, arms swung opposite to the legs",
+            "emotion": "calm, focused",
+            "camera": "eye-level side view, full body",
+            "constraints": [
+                "both feet touch the same ground line",
+                "mirror of the first contact pose but with the legs swapped",
+                "body upright, no lean, no crouch",
+            ],
+        },
+        "walk_lift": {
+            "text": "standing in LEFT PROFILE facing left, walk cycle lift pose: rear leg lifting off the ground with the knee bending forward, supporting leg straight, body slightly lower than the passing pose",
+            "emotion": "calm, focused",
+            "camera": "eye-level side view, full body",
+            "constraints": [
+                "supporting foot flat on the ground line",
+                "lifting foot just above the ground, toes pointed down",
+                "arms swinging back to neutral",
             ],
         },
         "wave": {

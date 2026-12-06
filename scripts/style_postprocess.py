@@ -58,8 +58,13 @@ def main() -> int:
 
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
-    for source in args.source:
-        path = Path(source)
+    sources: list[Path] = []
+    for pattern in args.source:
+        matches = sorted(Path().glob(pattern)) if any(ch in pattern for ch in "*?[") else [Path(pattern)]
+        if not matches:
+            print(f"no match: {pattern}", file=sys.stderr)
+        sources.extend(matches)
+    for path in sources:
         canvas = place(Image.open(path))
         suffix = ".png" if args.png else ".webp"
         target = out_dir / f"{path.stem}{suffix}"
