@@ -12,6 +12,7 @@ import {
   statusCopy,
   taskCopy,
 } from './status-copy.js'
+import { clipReasoning, reasoningCopy } from './reasoning-copy.js'
 
 const statePriority = Object.freeze({
   [CompanionState.WAITING]: 60,
@@ -164,11 +165,12 @@ function detailFor(record, stage = record.payload.stage) {
 }
 
 export class CompanionReducer {
-  constructor({ includeSubagents = false, maxSessions = 256, copyOverrides = '' } = {}) {
+  constructor({ includeSubagents = false, maxSessions = 256, copyOverrides = '', reasoningThrottleMs = 900 } = {}) {
     this.includeSubagents = includeSubagents
     this.sessions = new Map()
     this.maxSessions = maxSessions
     this.copyOverrides = normalizeCopyOverrides(copyOverrides)
+    this.reasoningThrottleMs = Math.max(0, Number(reasoningThrottleMs) || 0)
     this.clock = 0
     this.outputSignature = undefined
     this.tasksSignature = undefined
@@ -181,6 +183,40 @@ export class CompanionReducer {
 
   #copy(group, seed) {
     return statusCopy(group, seed, this.copyOverrides)
+  }
+
+  #resetReasoning(record) {
+    record.reasoning = ''
+    record.reasoningLine = ''
+    record.reasoningEmitAt = 0
+  }
+
+  // The bubble's first line follows what the agent is actually reasoning about.
+  // Reasoning arrives as `reasoning-delta` chunks; the raw text is too long and
+  // too technical to display, so it is squeezed into one short sentence and
+  // re-emitted only when that sentence changes, no faster than the throttle,
+  // so the helper does not repaint once per token.
+  #reasoningUpdate(record, event) {
+    if (event.type !== 'assistant/chunk') return null
+    const chunk = event.data?.chunk
+    if (chunk?.type !== 'reasoning-delta' || typeof chunk.text !== 'string') return null
+    record.reasoning = clipReasoning(record.reasoning + chunk.text)
+    // An explicit `thinking` copy override wins over the derived line.
+    if (this.copyOverrides.thinking?.length) return null
+    const line = reasoningCopy(record.reasoning)
+    if (!line || line === record.reasoningLine) return null
+    const now = Date.now()
+    const fresh = record.state !== CompanionState.THINKING
+      || now - record.reasoningEmitAt >= this.reasoningThrottleMs
+    if (!fresh) return null
+    record.reasoningLine = line
+    record.reasoningEmitAt = now
+    this.#update(record, CompanionState.THINKING, {
+      phase: 'thinking',
+      stage: '分析阶段',
+      message: line,
+    })
+    return this.#render()
   }
 
   setIncludeSubagents(value) {
@@ -214,6 +250,7 @@ export class CompanionReducer {
         record.waitingApprovalId = undefined
         record.task = undefined
         record.progress = undefined
+        this.#resetReasoning(record)
         this.#update(record, CompanionState.THINKING, {
           phase: 'turn-start',
           stage: '准备阶段',
@@ -223,8 +260,10 @@ export class CompanionReducer {
 
       case 'step/start':
       case 'assistant/chunk':
-      case 'assistant/message':
+      case 'assistant/message': {
         if (!record.turnActive || record.openTools.size > 0) return []
+        const reasoning = this.#reasoningUpdate(record, event)
+        if (reasoning) return reasoning
         if (record.state === CompanionState.THINKING && record.payload.phase === 'thinking') return []
         this.#update(record, CompanionState.THINKING, {
           phase: 'thinking',
@@ -232,6 +271,7 @@ export class CompanionReducer {
           message: this.#copy('thinking', event.seq),
         })
         return this.#render()
+      }
 
       case 'request/header': {
         const reasoningEffort = reasoningEffortOf(event)
@@ -245,6 +285,7 @@ export class CompanionReducer {
         const callId = toolCallIdOf(event, `seq-${String(event.seq ?? 'unknown')}`)
         const name = String(event.data?.name ?? event.data?.message?.name ?? 'tool')
         record.openTools.set(callId, name)
+        this.#resetReasoning(record)
         if (isUserQuestionTool(name)) {
           record.waitingCallId = callId
           this.#update(record, CompanionState.WAITING, {
@@ -325,6 +366,7 @@ export class CompanionReducer {
   }
 
   #userMessage(record, event) {
+    this.#resetReasoning(record)
     if (!record.waitingCallId) return []
     record.openTools.delete(record.waitingCallId)
     record.waitingCallId = undefined
@@ -407,6 +449,7 @@ export class CompanionReducer {
     record.openTools.clear()
     record.waitingCallId = undefined
     record.waitingApprovalId = undefined
+    this.#resetReasoning(record)
     const kind = String(event.data?.reason?.kind ?? 'completed')
 
     if (kind === 'blocked') {
@@ -479,6 +522,9 @@ export class CompanionReducer {
       progress: undefined,
       project: undefined,
       reasoningEffort: undefined,
+      reasoning: '',
+      reasoningLine: '',
+      reasoningEmitAt: 0,
       subagent: false,
       lastSeq: -1,
       updatedAt: ++this.clock,

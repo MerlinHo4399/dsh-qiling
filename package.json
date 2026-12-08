@@ -1,6 +1,6 @@
 {
     "name":  "dsh-qiling",
-    "version":  "0.4.8",
+    "version":  "0.4.9",
     "description":  "A desktop-native Qiling (鍣ㄧ伒) companion driven by DeepSeek Harness session events.",
     "author":  "MerlinHo4399",
     "type":  "module",

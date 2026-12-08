@@ -4,6 +4,16 @@
 > Entries below `0.1.0` are the pre-rename history of that project plus the local
 > patches applied on top of it; they are kept for traceability.
 
+## 0.4.9 - 2026-12-08
+
+### Added
+
+- The bubble's first line now follows what the agent is really thinking. Raw
+  `reasoning-delta` chunks are squeezed into one short sentence (`在翻
+  helper.py 看看`) by a small rule table, refreshed at most once per second and
+  re-derived only when the sentence changes. A user-supplied `thinking` copy
+  override still wins.
+
 ## 0.4.8 - 2026-12-08
 
 ### Added
