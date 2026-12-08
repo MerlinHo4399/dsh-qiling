@@ -7,13 +7,19 @@ success pulse always returns to the newest Agent state.
 
 from __future__ import annotations
 
+import random
 from dataclasses import dataclass
 from typing import Any
 
 
 STATES = {"IDLE", "THINKING", "WORKING", "WAITING", "SUCCESS", "ERROR", "DISCONNECTED"}
 DRAG_CLIPS = {"dragging", "dragging_release"}
-INTERACTION_CLIPS = {"head_pat", "poke", "tail"}
+# Click reactions. The three shipped ones exist in every install; the extras
+# pack adds the pouty / shy / happy-bounce variants when it is present.
+INTERACTION_CLIPS = {
+    "head_pat", "poke", "tail",
+    "reaction_0037", "reaction_0038", "reaction_0039",
+}
 
 
 def crossfade_duration(previous_clip: str, current_clip: str) -> float | None:
@@ -32,7 +38,19 @@ class Clip:
 
 
 class AnimationModel:
-    def __init__(self, manifest: dict[str, Any]) -> None:
+    def __init__(self, manifest: dict[str, Any], extras: dict[str, Any] | None = None) -> None:
+        sources = dict(manifest["clips"])
+        self.pools: dict[str, tuple[str, ...]] = {}
+        self.triggers: dict[str, dict[str, Any]] = {}
+        self.extra_last_play_ms: dict[str, int] = {}
+        self.extra_day = ""
+        self.extra_day_counts: dict[str, int] = {}
+        if extras:
+            sources.update(extras.get("clips", {}))
+            self.pools = {
+                name: tuple(keys) for name, keys in (extras.get("pools") or {}).items()
+            }
+            self.triggers = dict(extras.get("triggers") or {})
         self.clips = {
             name: Clip(
                 name=name,
@@ -40,7 +58,7 @@ class AnimationModel:
                 frame_ms=int(value["frameMs"]),
                 loop=bool(value["loop"]),
             )
-            for name, value in manifest["clips"].items()
+            for name, value in sources.items()
         }
         self.state_map = dict(manifest["stateMap"])
         self.working_activity_map = dict(manifest.get("workingActivityMap", {}))
@@ -164,6 +182,64 @@ class AnimationModel:
         self.last_idle_micro = clip_name
         return self.play_overlay(clip_name)
 
+    def pick_extra(self, category: str, now_ms: int, today: str, idle_ms: int) -> str | None:
+        """Choose one occasional clip from a category pool.
+
+        Only ``idle`` triggered pools are handled here; calendar, clock, balance
+        and sleep categories are decided by the helper because they need data
+        this model does not own.
+        """
+        keys = self.pools.get(category)
+        rule = self.triggers.get(category)
+        if not keys or not rule:
+            return None
+        if rule.get("mode") != "idle":
+            return None
+        if idle_ms < int(rule.get("idleSec", 0)) * 1000:
+            return None
+        if today != self.extra_day:
+            self.extra_day = today
+            self.extra_day_counts = {}
+        chance = float(rule.get("chance", 1.0))
+        if chance < 1.0 and random.random() >= chance:
+            return None
+        cooldown_ms = int(rule.get("cooldownSec", 0)) * 1000
+        max_per_day = rule.get("maxPerDay")
+        candidates = []
+        for key in keys:
+            last = self.extra_last_play_ms.get(key)
+            if last is not None and cooldown_ms and now_ms - last < cooldown_ms:
+                continue
+            if max_per_day is not None and self.extra_day_counts.get(key, 0) >= int(max_per_day):
+                continue
+            candidates.append(key)
+        if not candidates:
+            return None
+        return random.choice(candidates)
+
+    def play_extra(self, key: str, now_ms: int, today: str) -> bool:
+        """Play one extras clip as an overlay and record it for cooldown and caps."""
+        if key not in self.clips:
+            return False
+        if self.base_state != "IDLE" or self.overlay_clip_name is not None or self.pulse_state is not None:
+            return False
+        return self.force_extra(key, now_ms, today)
+
+    def force_extra(self, key: str, now_ms: int, today: str) -> bool:
+        """Play a clip regardless of the idle state; used by the preview button."""
+        if key not in self.clips:
+            return False
+        if self.overlay_clip_name in DRAG_CLIPS:
+            return False
+        if today != self.extra_day:
+            self.extra_day = today
+            self.extra_day_counts = {}
+        self.overlay_clip_name = key
+        self._activate(key)
+        self.extra_last_play_ms[key] = now_ms
+        self.extra_day_counts[key] = self.extra_day_counts.get(key, 0) + 1
+        return True
+
     def advance(self, elapsed_ms: int, now_ms: int) -> None:
         if elapsed_ms < 0:
             return
@@ -195,7 +271,15 @@ class AnimationModel:
 
     def _clip_for(self, state: str, activity: str | None) -> str:
         if state == "WORKING" and activity in self.working_activity_map:
-            return self.working_activity_map[activity]
+            value = self.working_activity_map[activity]
+            # Extras can offer more than one clip for the same activity; pick one
+            # per state entry rather than per frame.
+            if isinstance(value, (list, tuple)):
+                choices = [name for name in value if name in self.clips]
+                if choices:
+                    return random.choice(choices)
+                return self.state_map.get(state, self.state_map["IDLE"])
+            return value
         return self.state_map.get(state, self.state_map["IDLE"])
 
     def _underlay_clip_name(self) -> str:

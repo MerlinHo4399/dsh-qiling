@@ -11,7 +11,7 @@ import { createHelperLog, defaultHelperLogPath } from './helper-log.js'
 import { createUserSettingsStore, defaultUserSettingsPath } from './user-settings.js'
 import { resolveClientTarget } from './client-target.js'
 import { isLocalRequest, jsonResponse } from './local-http.js'
-import { BALANCE_ENDPOINT, createBalanceQuery, createBalanceMonitor, createBalanceHandler, balanceProviderNamespace } from './balance.js'
+import { BALANCE_ENDPOINT, createBalanceQuery, createBalanceMonitor, createBalanceHandler, balanceProviderNamespace, balanceTier } from './balance.js'
 import { UsageLedger, defaultUsageFile, LEDGER_ENDPOINT, createLedgerHandler } from './usage-ledger.js'
 import { TurnCostTracker, formatCostLine } from './turn-cost.js'
 import { SpendAlertMonitor } from './alerts.js'
@@ -61,6 +61,7 @@ export const Config = Schema.object({
   ]).default('normal').description('空闲微动作频率'),
   reducedMotion: Schema.boolean().default(false).description('减少走动、循环帧和程序化晃动'),
   wander: Schema.boolean().default(true).description('空闲时随机走动（60—120 px，遇屏幕边缘停步）'),
+  extras: Schema.boolean().default(true).description('节日、才艺、自娱等偶尔播放的小动作'),
   performanceMode: Schema.union([
     Schema.const('normal').description('标准 24fps'),
     Schema.const('half').description('省电 12fps（帧数减半，时长不变）'),
@@ -102,6 +103,7 @@ const defaults = Object.freeze({
   activityLevel: 'normal',
   reducedMotion: false,
   wander: true,
+  extras: true,
   performanceMode: 'normal',
   soundEnabled: true,
   soundStates: ['SUCCESS', 'ERROR'],
@@ -141,6 +143,7 @@ export function publicConfig(config = {}) {
     activityLevel: config.activityLevel ?? defaults.activityLevel,
     reducedMotion: config.reducedMotion ?? defaults.reducedMotion,
     wander: config.wander !== false,
+    extras: config.extras !== false,
     performanceMode: normalizePerformanceMode(config.performanceMode),
     soundEnabled: config.soundEnabled ?? defaults.soundEnabled,
     soundStates: normalizeSoundStates(config.soundStates),
@@ -430,7 +433,7 @@ function mountCompanion(ctx, config = {}, eventCtx = ctx, logger) {
     query: createBalanceQuery(ctx),
     onChange(snapshot) {
       const next = withUsage(snapshot)
-      const message = createMessage(CompanionMessageKind.BALANCE, next)
+      const message = createMessage(CompanionMessageKind.BALANCE, { ...next, tier: balanceTier(next) })
       if (bridge) {
         bridge.send(message)
         if (next.status === 'ready') {
@@ -538,6 +541,7 @@ function mountCompanion(ctx, config = {}, eventCtx = ctx, logger) {
     DSH_QILING_ACTIVITY_LEVEL: String(resolved.activityLevel ?? defaults.activityLevel),
     DSH_QILING_REDUCED_MOTION: resolved.reducedMotion === true ? '1' : '0',
     DSH_QILING_WANDER: resolved.wander === false ? '0' : '1',
+    DSH_QILING_EXTRAS: resolved.extras === false ? '0' : '1',
     DSH_QILING_PERFORMANCE_MODE: normalizePerformanceMode(resolved.performanceMode),
     DSH_QILING_SOUND_ENABLED: resolved.soundEnabled !== false ? '1' : '0',
     DSH_QILING_SOUND_STATES: normalizeSoundStates(resolved.soundStates).join(','),
@@ -561,6 +565,7 @@ function mountCompanion(ctx, config = {}, eventCtx = ctx, logger) {
       activityLevel: next.activityLevel ?? defaults.activityLevel,
       reducedMotion: next.reducedMotion === true,
       wander: next.wander !== false,
+      extras: next.extras !== false,
       performanceMode: normalizePerformanceMode(next.performanceMode),
       soundEnabled: next.soundEnabled !== false,
       soundStates: normalizeSoundStates(next.soundStates),

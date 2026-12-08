@@ -1,6 +1,6 @@
-﻿{
+{
     "name":  "dsh-qiling",
-    "version":  "0.2.1",
+    "version":  "0.4.8",
     "description":  "A desktop-native Qiling (鍣ㄧ伒) companion driven by DeepSeek Harness session events.",
     "author":  "MerlinHo4399",
     "type":  "module",
@@ -21,6 +21,7 @@
                   "runtime/asset_paths.py",
                   "runtime/pet_geometry.py",
                   "runtime/__init__.py",
+                  "runtime/wander.py",
                   "runtime/bin/",
                   "native/macos/",
                   "scripts/build-helper.ps1",
@@ -41,6 +42,8 @@
                   "!style/**/*.pyc",
                   "skills/",
                   "assets/pet/",
+                  "assets/extras/",
+                  "assets/extras-manifest.json",
                   "assets/dsh-pet-LICENSE.txt",
                   "assets/pet-manifest.json",
                   "assets/sounds/",

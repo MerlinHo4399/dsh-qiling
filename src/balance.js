@@ -163,6 +163,26 @@ export function balanceSummary(snapshot) {
   return `${snapshot.source === 'account' ? '账户' : 'API'} 余额 ${amounts}${snapshot.status === 'error' ? '（上次查询）' : ''}`
 }
 
+/**
+ * Map the wallet balance onto one of six moods, mirroring the balance animation
+ * set (full → good → normal → tight → low → empty). Returns null when there is
+ * nothing to judge, so the helper keeps whatever it is playing.
+ */
+export function balanceTier(snapshot) {
+  if (!snapshot || snapshot.status !== 'ready') return null
+  const rows = Array.isArray(snapshot.balances) ? snapshot.balances : []
+  const row = rows.find((item) => item?.currency === 'CNY') ?? rows[0]
+  if (!row) return null
+  const total = Number(row.total)
+  if (!Number.isFinite(total)) return null
+  if (total <= 0) return 'empty'
+  if (total < 2) return 'low'
+  if (total < 10) return 'tight'
+  if (total < 50) return 'normal'
+  if (total < 200) return 'good'
+  return 'full'
+}
+
 export function createBalanceMonitor({
   query,
   onChange = () => {},

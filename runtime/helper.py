@@ -14,6 +14,7 @@ import random
 import sys
 import threading
 import time
+import uuid
 from collections import OrderedDict
 from pathlib import Path
 from typing import Any, TextIO
@@ -34,6 +35,193 @@ except ImportError:
 
 PROTOCOL_VERSION = 1
 STATES = {"IDLE", "THINKING", "WORKING", "WAITING", "SUCCESS", "ERROR", "DISCONNECTED"}
+
+# Extras clips that the helper drives directly instead of leaving to the idle
+# pools: balance moods are picked from the wallet value, sleep from idle time.
+BALANCE_TIER_CLIPS = {
+    "full": "balance_0101",
+    "good": "balance_0100",
+    "normal": "balance_0102",
+    "tight": "balance_0103",
+    "low": "balance_0098",
+    "empty": "balance_0099",
+}
+SLEEP_START_CLIP = "sleep_0077"
+SLEEP_LOOP_CLIP = "sleep_0079"
+SLEEP_END_CLIP = "sleep_0078"
+SLEEP_AFTER_IDLE_MS = 10 * 60 * 1000
+
+# Locomotion. The shipped walk clips are four-frame placeholders generated from
+# a side frame; extras carries a full 120-frame "hurried side run" that reads
+# much better, so prefer it whenever the pack is installed. Every clip here is
+# accepted as an active walk and cleared when the walk ends.
+RUN_CLIP = "work_0005"
+# Walk variants from extras: the side run, the sideways crab shuffle and the
+# left-turn sprint. All are ambulatory poses, so any of them can carry a walk.
+MOVE_RUN_CLIPS = ("work_0005", "work_0064", "work_0111")
+MOVE_CLIPS = ("walk_left", "walk_right", RUN_CLIP) + MOVE_RUN_CLIPS
+RUN_SPEED_PX_PER_S = 110
+# Editing the files: "write code" and "quick note" both fit, so they alternate.
+EDITING_CLIPS = ("work_0092", "work_0070")
+# Long reasoning switches the thinking pose to the muttering one.
+DEEP_THINK_CLIP = "work_0073"
+DEEP_THINK_AFTER_MS = 60 * 1000
+# Playing the "dizzy" reaction when a throw slams into a screen edge.
+IMPACT_CLIP = "reaction_0065"
+IMPACT_MIN_SPEED = 420.0
+
+# "Eat plain rice", the one multi-step gag ported from dsh-pet: the pet trots to
+# the bottom of the screen, waits for the food, then eats bowl and rice ball.
+# Positions in BAIFAN_STEPS are played in order, each one to completion.
+BAIFAN_STEPS = ("work_0058", "micro_0068", "food_0014", "food_0015")
+BAIFAN_AFTER_IDLE_MS = 8 * 60 * 1000
+BAIFAN_COOLDOWN_MS = 30 * 60 * 1000
+BAIFAN_CHANCE = 0.06
+
+# ---------------------------------------------------------------- todos
+# The list lives next to the layout file and is owned by the helper: no host
+# round-trip, no second message protocol. One record is
+# {id, text, due, done, createdAt, alertAtMs}.
+TODO_MAX_TEXT = 200
+TODO_MAX_ITEMS = 500
+TODO_ALERT_POLL_MS = 30 * 1000
+
+
+def default_todos_path() -> Path:
+    home = os.environ.get("DSH_HOME") or str(Path.home() / ".dsh")
+    return Path(home) / "storages" / "dsh-qiling" / "todos.json"
+
+
+def load_todos(path: Path) -> list[dict[str, Any]]:
+    try:
+        document = json.loads(path.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return []
+    rows = document.get("items") if isinstance(document, dict) else document
+    if not isinstance(rows, list):
+        return []
+    items: list[dict[str, Any]] = []
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        text = str(row.get("text") or "").strip()
+        if not text:
+            continue
+        items.append({
+            "id": str(row.get("id") or uuid.uuid4().hex),
+            "text": text[:TODO_MAX_TEXT],
+            "due": int(row["due"]) if isinstance(row.get("due"), (int, float)) else None,
+            "done": row.get("done") is True,
+            "createdAt": int(row.get("createdAt") or 0),
+            "alertAtMs": int(row.get("alertAtMs") or 0),
+        })
+    return sort_todos(items)[:TODO_MAX_ITEMS]
+
+
+def save_todos(path: Path, items: list[dict[str, Any]]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix(path.suffix + f".{os.getpid()}.tmp")
+    temporary.write_text(
+        json.dumps({"version": 1, "items": items}, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    os.replace(temporary, path)
+
+
+def sort_todos(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Undone first, then nearest due, undated last."""
+    return sorted(
+        items,
+        key=lambda item: (
+            1 if item.get("done") else 0,
+            item["due"] if item.get("due") else float("inf"),
+            item.get("createdAt") or 0,
+        ),
+    )
+
+
+def todo_alert_interval_ms(remaining_ms: int) -> int | None:
+    """How often an item should nag, by how close it is. None means stay quiet."""
+    hour = 3600 * 1000
+    day = 24 * hour
+    if remaining_ms < 0:
+        overdue = -remaining_ms
+        if overdue <= day:
+            return 30 * 60 * 1000
+        if overdue <= 7 * day:
+            return 6 * hour
+        return None
+    if remaining_ms > 7 * day:
+        return None
+    if remaining_ms > day:
+        return 24 * hour
+    if remaining_ms > 12 * hour:
+        return 12 * hour
+    if remaining_ms > 4 * hour:
+        return 4 * hour
+    if remaining_ms > hour:
+        return hour
+    if remaining_ms > 20 * 60 * 1000:
+        return 20 * 60 * 1000
+    if remaining_ms > 5 * 60 * 1000:
+        return 5 * 60 * 1000
+    return 60 * 1000
+
+
+def todo_due_label(due_ms: int, now_ms: int) -> str:
+    """Short human label: '3 小时后' / '已逾期 2 小时' / a date when far out."""
+    remaining = due_ms - now_ms
+    minute = 60 * 1000
+    hour = 60 * minute
+    day = 24 * hour
+    if remaining < 0:
+        overdue = -remaining
+        if overdue < hour:
+            return f"已逾期 {max(1, overdue // minute)} 分钟"
+        if overdue < day:
+            return f"已逾期 {overdue // hour} 小时"
+        return f"已逾期 {overdue // day} 天"
+    if remaining < hour:
+        return f"{max(1, remaining // minute)} 分钟后"
+    if remaining < day:
+        return f"{remaining // hour} 小时后"
+    if remaining < 7 * day:
+        return f"{remaining // day} 天后"
+    return time.strftime("%m-%d %H:%M", time.localtime(due_ms / 1000))
+
+
+def parse_todo_due(value: str) -> int | None:
+    """Accept 'MM-DD HH:MM', 'YYYY-MM-DD HH:MM', 'HH:MM' (today) or 'MM-DD'."""
+    text = str(value or "").strip()
+    if not text:
+        return None
+    now = time.localtime()
+    patterns = (
+        ("%Y-%m-%d %H:%M", None),
+        ("%m-%d %H:%M", now.tm_year),
+        ("%m-%d", now.tm_year),
+        ("%H:%M", None),
+    )
+    for pattern, year in patterns:
+        try:
+            parsed = time.strptime(text, pattern)
+        except ValueError:
+            continue
+        if pattern == "%H:%M":
+            return time.mktime((now.tm_year, now.tm_mon, now.tm_mday, parsed.tm_hour, parsed.tm_min, 0, 0, 0, -1)) * 1000
+        target_year = year if year is not None else parsed.tm_year
+        return time.mktime((target_year, parsed.tm_mon, parsed.tm_mday, parsed.tm_hour, parsed.tm_min, 0, 0, 0, -1)) * 1000
+    return None
+
+# Click reactions added by the extras pack. Mixed into the shipped head/tail/poke
+# poses so poking the pet does not always play the same three animations.
+REACTION_CLIPS = ("reaction_0037", "reaction_0038", "reaction_0039")
+REACTION_LINES = {
+    "reaction_0037": "哼，别以为这样我就会高兴",
+    "reaction_0038": "诶……别、别突然碰我",
+    "reaction_0039": "嘿嘿，再碰一下也可以哦",
+}
+REACTION_CHANCE = 0.45
 # normal: full frame rate. half: every other frame (24 → 12 fps, same duration).
 # static: the current frame is held and the animation timer slows to a poll.
 PERFORMANCE_MODES = {"normal", "half", "static"}
@@ -240,8 +428,8 @@ def run_visual(recorder: EventRecorder, snapshot_path: Path | None = None) -> in
     configure_qt_platform()
     try:
         from PySide6.QtCore import QAbstractNativeEventFilter, QObject, QPoint, QRectF, Qt, QTimer, QUrl, Signal
-        from PySide6.QtGui import QColor, QDesktopServices, QFont, QFontMetrics, QMouseEvent, QPainter, QPen, QPixmap
-        from PySide6.QtWidgets import QApplication, QMenu, QWidget
+        from PySide6.QtGui import QColor, QDesktopServices, QFont, QFontMetrics, QKeyEvent, QMouseEvent, QPainter, QPen, QPixmap
+        from PySide6.QtWidgets import QApplication, QInputDialog, QMenu, QWidget
     except ImportError as error:
         print(
             f"PySide6 is required for visual mode ({error}). Run with --headless for protocol tests.",
@@ -262,6 +450,21 @@ def run_visual(recorder: EventRecorder, snapshot_path: Path | None = None) -> in
         print(f"Unable to load Qiling asset manifest: {error}", file=sys.stderr)
         recorder.close()
         return 2
+
+    # Optional extras pack: occasional clips that are not part of the runtime
+    # state machine. Its frames live beside the pack, so each path is prefixed
+    # with "extras/" and resolved against the assets directory.
+    extras_manifest: dict[str, Any] | None = None
+    extras_path = manifest_path.parent / "extras-manifest.json"
+    if extras_path.exists():
+        try:
+            extras_manifest = json.loads(extras_path.read_text(encoding="utf-8-sig"))
+        except (OSError, ValueError) as error:
+            print(f"Unable to load Qiling extras manifest: {error}", file=sys.stderr)
+            extras_manifest = None
+        else:
+            for clip in (extras_manifest.get("clips") or {}).values():
+                clip["frames"] = [f"extras/{frame}" for frame in clip["frames"]]
 
     class GloveCursorFilter(QAbstractNativeEventFilter):
         """Owns WM_SETCURSOR while the pointer is over the pet window.
@@ -363,6 +566,35 @@ def run_visual(recorder: EventRecorder, snapshot_path: Path | None = None) -> in
             self.wander_plan: wander.WanderPlan | None = None
             self.wander_target_x: int | None = None
             self.last_wander_ms: int | None = None
+            # Occasional extras pack (festival/perform/selfplay/food/...). The
+            # idle-driven pools are picked by the model; the rest need data the
+            # helper owns, so their scheduling lands here.
+            self.extras_enabled = os.environ.get("DSH_QILING_EXTRAS", "1") != "0"
+            self.last_busy_ms = self._now_ms()
+            # Sleep: dozes off after a long quiet stretch, wakes on a click.
+            self.asleep = False
+            # Deep-think swap: remember when THINKING started and what the
+            # original pose was, so a short think still uses the shipped clip.
+            self.thinking_since_ms = 0
+            self.base_thinking_clip = ""
+            # "Eat plain rice" gag state: step index while it runs, last play for
+            # the cooldown.
+            self.baifan_stage: int | None = None
+            self.last_baifan_ms = 0
+            # To-do list: owned here, persisted beside the layout file.
+            self.todos_path = default_todos_path()
+            self.todos: list[dict[str, Any]] = load_todos(self.todos_path)
+            self.todo_panel_open = os.environ.get("DSH_QILING_TODO_PANEL") == "1"
+            self.todo_last_poll_ms = 0
+            self.todo_hit_rows: list[tuple[float, float, float, float, str]] = []
+            # Throw physics: velocity carried out of the last drag, in px/s.
+            self.throw_vx = 0.0
+            self.throw_vy = 0.0
+            self.last_drag_ms = 0
+            self.last_drag_x = 0.0
+            self.last_drag_y = 0.0
+            self.drag_vx = 0.0
+            self.drag_vy = 0.0
             configured_bubble_mode = os.environ.get("DSH_QILING_BUBBLE_MODE")
             self.bubble_mode = (
                 configured_bubble_mode
@@ -374,12 +606,21 @@ def run_visual(recorder: EventRecorder, snapshot_path: Path | None = None) -> in
                 self.bubble_states = [part.strip() for part in configured_bubble_states.split(",") if part.strip()]
             else:
                 self.bubble_states = list(self.layout.get("bubbleStates", ["SUCCESS", "ERROR", "WAITING"]))
-            self.model = AnimationModel(manifest)
+            self.model = AnimationModel(manifest, extras_manifest)
             self.model.set_frame_rate_divisor(self._frame_rate_divisor())
+            self.base_thinking_clip = self.model.state_map.get("THINKING", "thinking")
+            if extras_manifest:
+                editing = [clip for clip in EDITING_CLIPS if clip in self.model.clips]
+                if editing:
+                    self.model.working_activity_map["editing"] = tuple(editing)
+            self.assets_root = manifest_path.parent
             self.frame_sources: dict[str, bytes] = {}
             for clip in self.model.clips.values():
                 for frame in clip.frames:
-                    if frame in self.frame_sources:
+                    if frame in self.frame_sources or frame.startswith("extras/"):
+                        # Extras frames are decoded on first use: 11931 of them
+                        # would otherwise cost seconds of startup for clips that
+                        # may never play in a session.
                         continue
                     try:
                         self.frame_sources[frame] = (asset_root / frame).read_bytes()
@@ -440,6 +681,8 @@ def run_visual(recorder: EventRecorder, snapshot_path: Path | None = None) -> in
                 | Qt.WindowType.Tool
             )
             self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+            # Focus is needed for the D shortcut that toggles the to-do panel.
+            self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
             self._apply_window_size()
             QTimer.singleShot(0, self._restore_visible_position)
 
@@ -465,8 +708,24 @@ def run_visual(recorder: EventRecorder, snapshot_path: Path | None = None) -> in
                 self._sync_bubble_size()
             elif kind == "config":
                 self._apply_config(message)
+            elif kind == "extra":
+                clip = str(message.get("clip", ""))
+                if clip and self.extras_enabled:
+                    now_ms = self._now_ms()
+                    if self.model.force_extra(clip, now_ms, time.strftime("%Y-%m-%d")):
+                        self.display_state = self.model.base_state
             elif kind == "balance":
                 self.balance_summary = str(message.get("summary", ""))[:200]
+                tier = message.get("tier")
+                if (
+                    isinstance(tier, str)
+                    and self.extras_enabled
+                    and not self.asleep
+                    and self.model.base_state in {"IDLE", "DISCONNECTED"}
+                ):
+                    clip = BALANCE_TIER_CLIPS.get(tier)
+                    if clip and self.model.force_extra(clip, self._now_ms(), time.strftime("%Y-%m-%d")):
+                        self.display_state = self.model.base_state
                 self._sync_bubble_size()
             elif kind == "alert":
                 if message.get("alert") == "APPROVAL":
@@ -503,7 +762,18 @@ def run_visual(recorder: EventRecorder, snapshot_path: Path | None = None) -> in
                         self._notify_alert(state)
                 else:
                     activity = None if self.reduced_motion else message.get("activity")
+                    was_thinking = self.model.base_state == "THINKING"
                     self.model.apply_state(state, activity)
+                    if state != "IDLE":
+                        self.last_busy_ms = self._now_ms()
+                    if state == "THINKING":
+                        if not was_thinking:
+                            self.thinking_since_ms = self._now_ms()
+                    else:
+                        self.thinking_since_ms = 0
+                        # Leave the long-think pose behind for the next short one.
+                        if self.model.state_map.get("THINKING") == DEEP_THINK_CLIP:
+                            self.model.state_map["THINKING"] = self.base_thinking_clip
                     self.display_state = self.model.pulse_state or state
                     if self.model.pulse_state is None:
                         self._clear_overlay()
@@ -578,6 +848,9 @@ def run_visual(recorder: EventRecorder, snapshot_path: Path | None = None) -> in
                 self.wander_enabled = wander_flag
                 if not wander_flag and self.wander_plan is not None:
                     self._finish_wander(save=True)
+            extras_flag = message.get("extras")
+            if isinstance(extras_flag, bool) and extras_flag != self.extras_enabled:
+                self.extras_enabled = extras_flag
             bubble_mode = message.get("bubbleMode")
             if bubble_mode in {"always", "hidden", "custom"}:
                 self.bubble_mode = bubble_mode
@@ -630,8 +903,16 @@ def run_visual(recorder: EventRecorder, snapshot_path: Path | None = None) -> in
             if cached is not None:
                 self.decoded_frames.move_to_end(frame)
                 return cached
+            source = self.frame_sources.get(frame)
+            if source is None:
+                base = self.assets_root / "pet" if not frame.startswith("extras/") else self.assets_root
+                try:
+                    source = (base / frame).read_bytes()
+                except OSError as error:
+                    raise RuntimeError(f"Unable to load Qiling frame: {frame}") from error
+                self.frame_sources[frame] = source
             pixmap = QPixmap()
-            if not pixmap.loadFromData(self.frame_sources[frame], "WEBP"):
+            if not pixmap.loadFromData(source, "WEBP"):
                 raise RuntimeError(f"Unable to load Qiling frame: {frame}")
             self.decoded_frames[frame] = pixmap
             while len(self.decoded_frames) > DECODED_FRAME_CACHE:
@@ -642,6 +923,12 @@ def run_visual(recorder: EventRecorder, snapshot_path: Path | None = None) -> in
             now_ms = self._now_ms()
             elapsed_ms = max(0, now_ms - self.last_tick_ms)
             self.last_tick_ms = now_ms
+            if not self.dragging:
+                self._advance_throw(elapsed_ms)
+            self._maybe_sleep(now_ms)
+            self._maybe_deep_think(now_ms)
+            self._maybe_baifan(now_ms)
+            self._todo_poll(now_ms)
             had_pulse = self.model.pulse_state is not None
             previous_frame = self.model.frame
             previous_clip = self.model.active_clip_name
@@ -657,23 +944,387 @@ def run_visual(recorder: EventRecorder, snapshot_path: Path | None = None) -> in
             self.update()
 
         def _play_idle_micro(self) -> None:
-            if self.reduced_motion or self.performance_mode == "static":
+            if self.reduced_motion or self.performance_mode == "static" or self.asleep:
                 return
             previous_frame = self.model.frame
             previous_clip = self.model.active_clip_name
+            if self._try_extras():
+                self._sync_frame_transition(previous_frame, previous_clip)
+                self.update()
+                self._schedule_micro()
+                return
             self.model.play_idle_micro(random.randrange(max(1, len(self.model.idle_micro_clips))))
             self._sync_frame_transition(previous_frame, previous_clip)
             self.update()
             self._schedule_micro()
 
+        def _try_extras(self) -> bool:
+            """Try the idle-triggered extras pools, largest idle threshold first.
+
+            Returns True when a clip started playing, so the caller can skip the
+            ordinary idle micro animation for this tick.
+            """
+            if not self.extras_enabled or not self.model.pools:
+                return False
+            # The rice gag owns the stage while it runs.
+            if self.baifan_stage is not None:
+                return False
+            now_ms = self._now_ms()
+            idle_ms = now_ms - self.last_busy_ms if self.last_busy_ms else 0
+            today = time.strftime("%Y-%m-%d")
+            # Every idle-triggered pool takes part, longest idle threshold first
+            # so the "I have been alone for a while" animations get their turn
+            # before the quick micro ones. dsh-pet does the same with weights.
+            categories = sorted(
+                (
+                    name
+                    for name, rule in self.model.triggers.items()
+                    if rule.get("mode") == "idle" and name in self.model.pools
+                ),
+                key=lambda name: -int(self.model.triggers[name].get("idleSec", 0)),
+            )
+            for category in categories:
+                key = self.model.pick_extra(category, now_ms, today, idle_ms)
+                if key and self.model.play_extra(key, now_ms, today):
+                    return True
+            return False
+
+        # ------------------------------------------------------------- sleep
+        def _maybe_sleep(self, now_ms: int) -> None:
+            """Doze off after a long quiet stretch; a click wakes it up."""
+            if self.asleep:
+                if self.model.overlay_clip_name is None:
+                    self._set_sleep_clip(now_ms, SLEEP_LOOP_CLIP)
+                return
+            if not self.extras_enabled:
+                return
+            if self.model.base_state not in {"IDLE", "DISCONNECTED"}:
+                return
+            if self.last_busy_ms and now_ms - self.last_busy_ms < SLEEP_AFTER_IDLE_MS:
+                return
+            if self.model.overlay_clip_name is not None:
+                return
+            if SLEEP_START_CLIP not in self.model.clips:
+                return
+            self.asleep = True
+            self.throw_vx = 0.0
+            self.throw_vy = 0.0
+            self._set_sleep_clip(now_ms, SLEEP_START_CLIP)
+
+        def _set_sleep_clip(self, now_ms: int, clip: str) -> None:
+            if clip not in self.model.clips:
+                return
+            self.model.force_extra(clip, now_ms, time.strftime("%Y-%m-%d"))
+            self.display_state = self.model.base_state
+
+        def _wake_up(self) -> None:
+            if not self.asleep:
+                return
+            self.asleep = False
+            now_ms = self._now_ms()
+            self.last_busy_ms = now_ms
+            if SLEEP_END_CLIP in self.model.clips:
+                self._set_sleep_clip(now_ms, SLEEP_END_CLIP)
+            self._schedule_micro()
+            self.update()
+
+        # --------------------------------------------------------- deep thinking
+        def _maybe_deep_think(self, now_ms: int) -> None:
+            """After a minute of reasoning, switch to the muttering pose."""
+            if not self.extras_enabled or not self.thinking_since_ms:
+                return
+            if self.model.base_state != "THINKING":
+                return
+            if now_ms - self.thinking_since_ms < DEEP_THINK_AFTER_MS:
+                return
+            if DEEP_THINK_CLIP not in self.model.clips:
+                return
+            if self.model.state_map.get("THINKING") == DEEP_THINK_CLIP:
+                return
+            self.model.state_map["THINKING"] = DEEP_THINK_CLIP
+            previous_frame = self.model.frame
+            previous_clip = self.model.active_clip_name
+            self.model.apply_state("THINKING", self.model.base_activity)
+            self._sync_frame_transition(previous_frame, previous_clip)
+            self.update()
+
+        def _play_impact(self) -> None:
+            """A hard throw that hits a screen edge plays the dizzy reaction."""
+            if not self.extras_enabled or IMPACT_CLIP not in self.model.clips:
+                return
+            if self.model.overlay_clip_name is not None:
+                return
+            if self.model.force_extra(IMPACT_CLIP, self._now_ms(), time.strftime("%Y-%m-%d")):
+                self.display_state = self.model.base_state
+                self.update()
+
+        # --------------------------------------------------------------- baifan
+        def _maybe_baifan(self, now_ms: int) -> None:
+            """Run the "eat plain rice" gag once in a while while idle."""
+            if not self.extras_enabled or self.asleep:
+                return
+            if self.model.base_state != "IDLE":
+                return
+            if self.baifan_stage is not None:
+                # Advance once the current step has played out completely.
+                if self.model.overlay_clip_name is not None:
+                    return
+                self.baifan_stage += 1
+                if self.baifan_stage >= len(BAIFAN_STEPS):
+                    self.baifan_stage = None
+                    self._schedule_micro()
+                    return
+                self._play_baifan_step(now_ms)
+                return
+            if self.model.overlay_clip_name is not None:
+                return
+            idle_ms = now_ms - self.last_busy_ms if self.last_busy_ms else 0
+            if idle_ms < BAIFAN_AFTER_IDLE_MS:
+                return
+            if self.last_baifan_ms and now_ms - self.last_baifan_ms < BAIFAN_COOLDOWN_MS:
+                return
+            if random.random() >= BAIFAN_CHANCE:
+                return
+            self.baifan_stage = 0
+            self.last_baifan_ms = now_ms
+            self._play_baifan_step(now_ms)
+
+        def _play_baifan_step(self, now_ms: int) -> None:
+            step = self.baifan_stage or 0
+            if step >= len(BAIFAN_STEPS):
+                self.baifan_stage = None
+                return
+            clip = BAIFAN_STEPS[step]
+            if clip not in self.model.clips:
+                self.baifan_stage = None
+                return
+            if self.model.force_extra(clip, now_ms, time.strftime("%Y-%m-%d")):
+                self.display_state = self.model.base_state
+                self.update()
+            else:
+                self.baifan_stage = None
+
+        # --------------------------------------------------------------- todos
+        def _todo_save(self) -> None:
+            self.todos = sort_todos(self.todos)[:TODO_MAX_ITEMS]
+            try:
+                save_todos(self.todos_path, self.todos)
+            except OSError as error:
+                print(f"Unable to save todos: {error}", file=sys.stderr)
+
+        def _todo_add(self, text: str, due_ms: int | None) -> None:
+            value = str(text or "").strip()[:TODO_MAX_TEXT]
+            if not value:
+                return
+            self.todos.append({
+                "id": uuid.uuid4().hex,
+                "text": value,
+                "due": due_ms,
+                "done": False,
+                "createdAt": self._now_ms(),
+                "alertAtMs": 0,
+            })
+            self._todo_save()
+            self._sync_bubble_size()
+            self.update()
+
+        def _todo_toggle(self, todo_id: str) -> None:
+            for item in self.todos:
+                if item.get("id") == todo_id:
+                    item["done"] = not item.get("done")
+                    item["alertAtMs"] = 0
+                    break
+            self._todo_save()
+            self.update()
+
+        def _todo_remove(self, todo_id: str) -> None:
+            self.todos = [item for item in self.todos if item.get("id") != todo_id]
+            self._todo_save()
+            self._sync_bubble_size()
+            self.update()
+
+        def _todo_add_dialog(self) -> None:
+            text, accepted = QInputDialog.getText(self, "添加待办", "要做什么？")
+            if not accepted or not str(text).strip():
+                return
+            due_text, due_accepted = QInputDialog.getText(
+                self, "到期时间（可留空）", "格式 MM-DD HH:MM，或 HH:MM 表示今天"
+            )
+            due_ms = parse_todo_due(str(due_text)) if due_accepted else None
+            self._todo_add(str(text), due_ms)
+            self.todo_panel_open = True
+            self._sync_bubble_size()
+            self.update()
+
+        def _todo_poll(self, now_ms: int) -> None:
+            """Nudge due items on a schedule that tightens as the deadline nears."""
+            if now_ms - self.todo_last_poll_ms < TODO_ALERT_POLL_MS:
+                return
+            self.todo_last_poll_ms = now_ms
+            if not self.todos:
+                return
+            ready = []
+            changed = False
+            for item in self.todos:
+                if item.get("done") or not item.get("due"):
+                    continue
+                remaining = int(item["due"]) - now_ms
+                interval = todo_alert_interval_ms(remaining)
+                if interval is None:
+                    continue
+                last = int(item.get("alertAtMs") or 0)
+                if last and now_ms - last < interval:
+                    continue
+                item["alertAtMs"] = now_ms
+                changed = True
+                ready.append(item)
+            if changed:
+                self._todo_save()
+            if not ready:
+                return
+            first = ready[0]
+            when = todo_due_label(int(first["due"]), now_ms)
+            more = f"，另有 {len(ready) - 1} 条" if len(ready) > 1 else ""
+            self._show_overlay(f"待办：{first['text']}", f"{when}{more}", "WAITING", 15000)
+            self._sync_bubble_size()
+            self.update()
+
+        def _todo_panel_rect(self) -> tuple[int, int, int, int]:
+            width = max(1, round(420 * self.bubble_scale))
+            height = max(1, self._todo_panel_height())
+            pet_width, _ = self._pet_size()
+            pet_center_x = self._pet_offset_x(pet_width) + pet_width // 2
+            margin = 14
+            x = min(max(pet_center_x - width // 2, margin), max(margin, self.width() - width - margin))
+            _, pet_y, _, pet_height = self._pet_rect()
+            y = bubble_top(pet_y, pet_height, height, self.height())
+            return x, y, width, height
+
+        def _draw_todo_panel(self, painter: "QPainter") -> None:
+            x, y, width, height = self._todo_panel_rect()
+            s = self.bubble_scale
+            self._draw_card_background(painter, x, y, width, height, round(30 * s), s)
+            self.todo_hit_rows = []
+            title_font = QFont("Microsoft YaHei UI")
+            title_font.setPointSizeF(11.0 * max(1.0, s))
+            title_font.setWeight(QFont.Weight.DemiBold)
+            painter.setFont(title_font)
+            painter.setPen(QColor("#25282D"))
+            painter.drawText(
+                x + round(22 * s), y + round(10 * s), width - round(44 * s), round(26 * s),
+                Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, "待办事项",
+            )
+            body_font = QFont("Microsoft YaHei UI")
+            body_font.setPointSizeF(9.5 * max(1.0, s))
+            painter.setFont(body_font)
+            row_height = round(30 * s)
+            top = y + round(46 * s)
+            now_ms = self._now_ms()
+            if not self.todos:
+                painter.setPen(QColor("#8A8F98"))
+                painter.drawText(
+                    x + round(22 * s), top + round(4 * s), width - round(44 * s), row_height,
+                    Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                    "还没有待办，右键「添加待办」",
+                )
+            for index, item in enumerate(self.todos[:5]):
+                row_y = top + index * row_height
+                box = round(14 * s)
+                mark_x = x + round(22 * s)
+                mark_y = row_y + max(0, (row_height - box) // 2)
+                painter.setPen(QPen(QColor("#9AA1AB"), 1.4))
+                painter.setBrush(QColor("#12B85A") if item.get("done") else Qt.BrushStyle.NoBrush)
+                painter.drawEllipse(mark_x, mark_y, box, box)
+                if item.get("done"):
+                    painter.setPen(QColor("#9AA1AB"))
+                    font = QFont(body_font)
+                    font.setStrikeOut(True)
+                    painter.setFont(font)
+                else:
+                    painter.setPen(QColor("#25282D"))
+                    painter.setFont(body_font)
+                text_w = max(20, width - (mark_x - x) - box - round(30 * s))
+                label = item["text"]
+                if item.get("due"):
+                    label = f"{label}  ·  {todo_due_label(int(item['due']), now_ms)}"
+                painter.drawText(
+                    mark_x + box + round(10 * s), row_y, text_w, row_height,
+                    Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                    QFontMetrics(painter.font()).elidedText(label, Qt.TextElideMode.ElideRight, text_w),
+                )
+                self.todo_hit_rows.append(
+                    (float(mark_x - round(6 * s)), float(row_y), float(width - round(30 * s)), float(row_height), item["id"])
+                )
+            painter.setFont(body_font)
+            painter.setPen(QColor("#9AA1AB"))
+            painter.drawText(
+                x + round(22 * s), y + height - round(30 * s), width - round(44 * s), round(22 * s),
+                Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                "点一下勾选 · 双击条目删除 · D 关闭",
+            )
+
+        def _todo_hit_test(self, pos: Any) -> str | None:
+            px, py = float(pos.x()), float(pos.y())
+            for row_x, row_y, row_w, row_h, todo_id in self.todo_hit_rows:
+                if row_x <= px <= row_x + row_w and row_y <= py <= row_y + row_h:
+                    return todo_id
+            return None
+
+        # ------------------------------------------------------------- throw physics
+        def _advance_throw(self, elapsed_ms: int) -> None:
+            """Carry the pet out of a fast drag, then let gravity settle it."""
+            if elapsed_ms <= 0:
+                return
+            if self.throw_vx == 0.0 and self.throw_vy == 0.0:
+                return
+            dt = elapsed_ms / 1000.0
+            self.throw_vy += 2400.0 * dt
+            self.throw_vx *= 0.995
+            pet_width, pet_height = self._pet_size()
+            next_x = self.pet_x + self.throw_vx * dt
+            next_y = self.pet_y + self.throw_vy * dt
+            geometry = self._screen_geometry_at(int(next_x), int(next_y))
+            if geometry is not None:
+                left, top = geometry.x(), geometry.y()
+                right, bottom = left + geometry.width(), top + geometry.height()
+                hit = False
+                if next_x < left:
+                    next_x = left
+                    self.throw_vx = -self.throw_vx * 0.45
+                    hit = True
+                elif next_x + pet_width > right:
+                    next_x = right - pet_width
+                    self.throw_vx = -self.throw_vx * 0.45
+                    hit = True
+                if next_y + pet_height > bottom:
+                    next_y = bottom - pet_height
+                    self.throw_vy = -abs(self.throw_vy) * 0.35
+                    self.throw_vx *= 0.6
+                    hit = True
+                elif next_y < top:
+                    next_y = top
+                    self.throw_vy = abs(self.throw_vy) * 0.3
+                    hit = True
+                if hit and abs(self.throw_vx) + abs(self.throw_vy) > IMPACT_MIN_SPEED:
+                    self._play_impact()
+            self._move_to_pet(int(next_x), int(next_y))
+            if abs(self.throw_vx) < 12 and abs(self.throw_vy) < 12:
+                self.throw_vx = 0.0
+                self.throw_vy = 0.0
+                self._save_layout()
+
         # ---------------------------------------------------------------- wander
         def _advance_wander(self, now_ms: int, elapsed_ms: int) -> None:
             """Walk the character while a plan is active; arm the next walk when idle."""
+            if self.asleep:
+                if self.wander_plan is not None:
+                    self._finish_wander(save=True)
+                return
             if self.wander_plan is not None:
                 interrupted = (
                     self.dragging
                     or self.model.base_state != "IDLE"
-                    or self.model.overlay_clip_name not in ("walk_left", "walk_right")
+                    or self.model.overlay_clip_name not in MOVE_CLIPS
                 )
                 if interrupted:
                     self._finish_wander(save=True)
@@ -726,13 +1377,25 @@ def run_visual(recorder: EventRecorder, snapshot_path: Path | None = None) -> in
             if plan is None:
                 self.wander_timer.start(wander.next_interval_ms(self.activity_level, random))
                 return
-            # The walk clips already carry the facing direction. The edge-snap
-            # mirror would flip them, making the character moonwalk away from
-            # the edge it was snapped to, so drop the mirror for the walk.
-            if self.flipped:
+            # The shipped walk clips carry the facing direction themselves; the
+            # side-run clip always faces left, so mirror it by hand when the walk
+            # goes right. Either way the edge-snap mirror is dropped for the walk.
+            move_clip = plan.clip_name
+            variants = [
+                clip for clip in MOVE_RUN_CLIPS if clip in self.model.clips
+            ] if self.extras_enabled else []
+            if variants:
+                move_clip = random.choice(variants)
+                plan = wander.WanderPlan(
+                    direction=plan.direction,
+                    distance_px=plan.distance_px,
+                    speed_px_per_s=RUN_SPEED_PX_PER_S,
+                )
+                self.flipped = plan.direction > 0
+            elif self.flipped:
                 self.flipped = False
-                self.update()
-            if not self._play_model_overlay(plan.clip_name, allow_fade=False):
+            self.update()
+            if not self._play_model_overlay(move_clip, allow_fade=False):
                 self.wander_timer.start(wander.next_interval_ms(self.activity_level, random))
                 return
             self.wander_plan = plan
@@ -746,7 +1409,7 @@ def run_visual(recorder: EventRecorder, snapshot_path: Path | None = None) -> in
                 return
             self.wander_plan = None
             self.wander_target_x = None
-            if self.model.overlay_clip_name in ("walk_left", "walk_right"):
+            if self.model.overlay_clip_name in MOVE_CLIPS:
                 previous_frame = self.model.frame
                 previous_clip = self.model.active_clip_name
                 self.model.clear_overlay()
@@ -851,13 +1514,28 @@ def run_visual(recorder: EventRecorder, snapshot_path: Path | None = None) -> in
             if (self.width(), self.height()) != old_size:
                 self._move_to_pet(self.pet_x, self.pet_y)
 
+        def _todo_panel_height(self) -> int:
+            rows = max(1, min(len(self.todos), 5))
+            return round((54 + rows * 30 + 34) * self.bubble_scale)
+
+        def _reserved_height(self) -> int:
+            """Space the window keeps free above (or below) the character.
+
+            The to-do panel is taller than the status card, so an open panel
+            has to reserve its own height: sized for the card alone, the panel
+            gets clamped onto the character and the pet paints over it.
+            """
+            if self.todo_panel_open:
+                return self._todo_panel_height()
+            return self._card_height() if self._bubble_visible() else 0
+
         def _apply_window_size(self) -> None:
             pet_width = round(int(manifest["maxFrameWidth"]) * self.scale)
             pet_height = round(int(manifest["maxFrameHeight"]) * self.scale)
-            if self._bubble_visible():
+            reserved = self._reserved_height()
+            if reserved > 0:
                 bubble_width = round(420 * self.bubble_scale)
-                bubble_height = self._card_height()
-                self.setFixedSize(max(pet_width + 50, bubble_width + 28), pet_height + bubble_height + 34)
+                self.setFixedSize(max(pet_width + 50, bubble_width + 28), pet_height + reserved + 34)
             else:
                 self.setFixedSize(pet_width + 50, pet_height + 26)
 
@@ -879,7 +1557,7 @@ def run_visual(recorder: EventRecorder, snapshot_path: Path | None = None) -> in
             screen = (geometry.x(), geometry.y(), geometry.width(), geometry.height()) if geometry is not None else None
             window_x, window_y, self.pet_x, self.pet_y = position_window(
                 (pet_x, pet_y), self._pet_size(), (self.width(), self.height()), screen,
-                self._card_height() if self._bubble_visible() else 0,
+                self._reserved_height(),
             )
             self.move(window_x, window_y)
             self.update()
@@ -1175,12 +1853,12 @@ def run_visual(recorder: EventRecorder, snapshot_path: Path | None = None) -> in
             painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
             # 平滑缩放：放大/缩小时插值，避免锯齿和模糊
             painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
-            card = self._current_card() if self._bubble_visible() else None
+            card = self._current_card() if (self._bubble_visible() and not self.todo_panel_open) else None
             card_x, card_y, card_width, card_height = self._bubble_rect()
             s = self.bubble_scale
             corner_radius = round(30 * s)
 
-            if len(self.tasks) >= 2 and self._bubble_visible():
+            if len(self.tasks) >= 2 and self._bubble_visible() and not self.todo_panel_open:
                 self._draw_card_background(painter, card_x, card_y, card_width, card_height, corner_radius, s)
                 self._draw_multi_task_card(painter, card_x, card_y, card_width, card_height, s)
             elif card:
@@ -1233,7 +1911,7 @@ def run_visual(recorder: EventRecorder, snapshot_path: Path | None = None) -> in
                     detail_text,
                 )
 
-            if self.balance_summary and self._bubble_visible():
+            if self.balance_summary and self._bubble_visible() and not self.todo_panel_open:
                 balance_font = QFont("Microsoft YaHei UI")
                 balance_font.setPointSizeF(9.0 * max(1.0, s))
                 painter.setFont(balance_font)
@@ -1254,8 +1932,12 @@ def run_visual(recorder: EventRecorder, snapshot_path: Path | None = None) -> in
                     self.fade_from_pixmap = None
 
             def draw_pet(pix: QPixmap, alpha: float) -> None:
-                pw = pix.width() * self.scale
-                ph = pix.height() * self.scale
+                # Draw at the manifest canvas size, not the pixmap's own size:
+                # extras clips are authored at 320 px, so scaling by their own
+                # width would shrink the character whenever one plays.
+                pet_width, pet_height = self._pet_size()
+                pw = pet_width
+                ph = pet_height
                 x, y, _, _ = self._pet_rect()
                 painter.save()
                 painter.setOpacity(alpha)
@@ -1272,25 +1954,60 @@ def run_visual(recorder: EventRecorder, snapshot_path: Path | None = None) -> in
                 draw_pet(self.fade_from_pixmap, 1.0)
             draw_pet(pixmap, fade_alpha)
 
+            # Last, so a clamped panel can never end up under the character.
+            if self.todo_panel_open:
+                self._draw_todo_panel(painter)
+
         def mousePressEvent(self, event: QMouseEvent) -> None:
             if event.button() == Qt.MouseButton.LeftButton:
+                if self.todo_panel_open:
+                    todo_id = self._todo_hit_test(event.position())
+                    if todo_id:
+                        self._todo_toggle(todo_id)
+                        return
+                if self.asleep:
+                    self._wake_up()
+                    return
                 self._apply_glove(True)
                 self.drag_origin = event.globalPosition().toPoint()
                 self.pet_origin = QPoint(self.pet_x, self.pet_y)
                 self.dragging = False
+                self.throw_vx = 0.0
+                self.throw_vy = 0.0
+                self.drag_vx = 0.0
+                self.drag_vy = 0.0
+                self.last_drag_ms = 0
+                self.last_drag_x = 0.0
+                self.last_drag_y = 0.0
 
         def mouseMoveEvent(self, event: QMouseEvent) -> None:
             if self.drag_origin is not None and self.pet_origin is not None:
                 if not self.dragging and (event.globalPosition().toPoint() - self.drag_origin).manhattanLength() > 5:
                     self._begin_drag()
-                delta = event.globalPosition().toPoint() - self.drag_origin
+                pos = event.globalPosition().toPoint()
+                delta = pos - self.drag_origin
                 self._move_to_pet(self.pet_origin.x() + delta.x(), self.pet_origin.y() + delta.y())
+                now_ms = self._now_ms()
+                if self.last_drag_ms:
+                    dt = (now_ms - self.last_drag_ms) / 1000.0
+                    if dt > 0.002:
+                        self.drag_vx = (pos.x() - self.last_drag_x) / dt
+                        self.drag_vy = (pos.y() - self.last_drag_y) / dt
+                self.last_drag_ms = now_ms
+                self.last_drag_x = pos.x()
+                self.last_drag_y = pos.y()
 
         def mouseReleaseEvent(self, event: QMouseEvent) -> None:
             if event.button() == Qt.MouseButton.LeftButton:
                 if self.dragging:
                     self._finish_drag()
-                    self._snap_to_edges()
+                    speed = (self.drag_vx ** 2 + self.drag_vy ** 2) ** 0.5
+                    if speed > 260:
+                        # A flick keeps its momentum; edge snapping would eat it.
+                        self.throw_vx = self.drag_vx
+                        self.throw_vy = self.drag_vy
+                    else:
+                        self._snap_to_edges()
                     self._save_layout()
                 else:
                     self._play_click_interaction(event.position().x(), event.position().y())
@@ -1311,6 +2028,11 @@ def run_visual(recorder: EventRecorder, snapshot_path: Path | None = None) -> in
             relative_y = max(0.0, y - pet_y)
             if self.flipped:
                 relative_x = pet_width - relative_x
+            pool = [clip for clip in REACTION_CLIPS if clip in self.model.clips]
+            if self.extras_enabled and pool and random.random() < REACTION_CHANCE:
+                clip = random.choice(pool)
+                self._play_interaction(clip, REACTION_LINES.get(clip, "……"))
+                return
             if relative_y < pet_height * 0.45:
                 self._play_interaction("head_pat", "摸摸也不能让我少干活哦~")
             elif relative_x > pet_width * 0.72:
@@ -1329,7 +2051,21 @@ def run_visual(recorder: EventRecorder, snapshot_path: Path | None = None) -> in
 
         def mouseDoubleClickEvent(self, event: QMouseEvent) -> None:
             if event.button() == Qt.MouseButton.LeftButton:
+                if self.todo_panel_open:
+                    todo_id = self._todo_hit_test(event.position())
+                    if todo_id:
+                        self._todo_remove(todo_id)
+                        return
                 self._play_interaction("head_pat", "好啦好啦，知道你喜欢我~")
+
+        def keyPressEvent(self, event: "QKeyEvent") -> None:
+            if event.key() == Qt.Key.Key_D:
+                self.todo_panel_open = not self.todo_panel_open
+                self.todo_hit_rows = []
+                self._sync_bubble_size()
+                self.update()
+                return
+            super().keyPressEvent(event)
 
         def contextMenuEvent(self, event: Any) -> None:
             menu = QMenu(self)
@@ -1350,6 +2086,8 @@ def run_visual(recorder: EventRecorder, snapshot_path: Path | None = None) -> in
             reduced_action = menu.addAction("减少动态")
             reduced_action.setCheckable(True)
             reduced_action.setChecked(self.reduced_motion)
+            todo_action = menu.addAction("待办事项")
+            todo_add_action = menu.addAction("添加待办")
             open_webui_action = menu.addAction(self.open_label)
             menu.addSeparator()
             hide_action = menu.addAction("本次隐藏")
@@ -1372,6 +2110,13 @@ def run_visual(recorder: EventRecorder, snapshot_path: Path | None = None) -> in
                 self._save_layout()
                 emit_reply("settings", reducedMotion=self.reduced_motion)
                 self.update()
+            elif selected == todo_action:
+                self.todo_panel_open = not self.todo_panel_open
+                self.todo_hit_rows = []
+                self._sync_bubble_size()
+                self.update()
+            elif selected == todo_add_action:
+                self._todo_add_dialog()
             elif selected == open_webui_action:
                 self._open_client()
             elif selected == hide_action:

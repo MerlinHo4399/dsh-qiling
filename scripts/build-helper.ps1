@@ -61,7 +61,7 @@ try {
   $smokeExe = Join-Path $smokeRoot 'dsh-qiling-helper.exe'
   Copy-Item -LiteralPath $executable -Destination $smokeExe
   Copy-Item -LiteralPath (Join-Path $projectRoot 'assets') -Destination (Join-Path $smokeRoot 'assets') -Recurse
-  & node (Join-Path $PSScriptRoot 'test-packaged-helper.mjs') --executable $smokeExe
+  & node (Join-Path $PSScriptRoot 'test-packaged-helper.mjs') --executable $smokeExe --timeout-ms 45000
   if ($LASTEXITCODE -ne 0) {
     throw "Packaged helper visual smoke test failed with exit code $LASTEXITCODE"
   }

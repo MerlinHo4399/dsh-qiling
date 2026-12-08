@@ -77,6 +77,41 @@ const COPY = Object.freeze({
     '内容有点多，到上限啦',
     '这次输出已经到上限咯',
   ],
+  // Tool-driven lines: concrete enough to feel like it is watching what I do,
+  // generic enough to survive any tool name. Overridable like every other group.
+  read: [
+    '去翻翻那个文件呢',
+    '读一下看看写的啥',
+    '打开文件瞅一眼哦',
+  ],
+  search: [
+    '到处翻找找呢',
+    '搜一搜跑哪儿去了',
+    '在项目里翻一遍哦',
+  ],
+  edit: [
+    '动手改文件啦',
+    '把这段修一下呢',
+    '正在改代码哦',
+  ],
+  command: [
+    '跑个命令看看',
+    '让终端动起来呢',
+    '正在执行命令哦',
+  ],
+  web: [
+    '上网查一下呢',
+    '去外面找找资料哦',
+    '翻翻网页看',
+  ],
+  todo: [
+    '理一下清单呢',
+    '把待办排一排哦',
+  ],
+  agent: [
+    '叫了个帮手去办',
+    '分头干起来了呢',
+  ],
 })
 
 function seedNumber(seed) {
@@ -107,6 +142,81 @@ export function activityStage(activity) {
     testing: '验证阶段',
     commanding: '执行阶段',
   }[activity] ?? '处理阶段'
+}
+
+/**
+ * Pick a line from the tool the agent is actually using right now, so the
+ * bubble names the kind of work instead of restating the phase. Order matters:
+ * web tools often contain "search", so they are matched before the generic
+ * search bucket.
+ */
+const TOOL_GROUPS = [
+  [/web|fetch|http|url|browse/, 'web'],
+  [/todo|plan|checklist/, 'todo'],
+  [/task|agent|subagent|delegate|spawn/, 'agent'],
+  [/read|cat|head|tail|view|open/, 'read'],
+  [/write|edit|patch|replace|create|move|rename|delete/, 'edit'],
+  // `pwsh` is DSH's own shell tool on Windows and the most common one by far;
+  // without it every command fell through to the generic working line.
+  [/shell|bash|exec|command|terminal|powershell|pwsh|run/, 'command'],
+  [/grep|search|find|glob|ls|list/, 'search'],
+]
+
+const DETAIL_COPY = {
+  read: '去翻翻 {x} 呢',
+  edit: '动手改 {x} 啦',
+  command: '跑一下 {x} 看看',
+  search: '搜一下 {x} 呢',
+  web: '上网查 {x} 呢',
+}
+
+function groupFor(toolName) {
+  const value = String(toolName ?? '').toLowerCase()
+  for (const [pattern, group] of TOOL_GROUPS) {
+    if (pattern.test(value)) return group
+  }
+  return 'working'
+}
+
+/** Pull the one concrete noun the tool is acting on: file, command or query. */
+function toolDetail(group, rawArguments) {
+  let parsed = rawArguments
+  if (typeof parsed === 'string') {
+    try {
+      parsed = JSON.parse(parsed)
+    } catch {
+      return ''
+    }
+  }
+  if (!parsed || typeof parsed !== 'object') return ''
+  const pick = (...keys) => {
+    for (const key of keys) {
+      const value = parsed[key]
+      if (typeof value === 'string' && value.trim()) return value.trim()
+    }
+    return ''
+  }
+  if (group === 'read' || group === 'edit') {
+    const path = pick('file_path', 'filePath', 'path', 'filename')
+    return path ? path.split(/[\\/]/).pop() : ''
+  }
+  if (group === 'command') {
+    const command = pick('command', 'cmd', 'script')
+    return command ? command.split(/\s+/)[0] : ''
+  }
+  if (group === 'search') return pick('pattern', 'query', 'q')
+  if (group === 'web') return pick('query', 'url')
+  return ''
+}
+
+export function toolCopy(toolName, rawArguments = null, seed = 0, overrides) {
+  const group = groupFor(toolName)
+  const detail = toolDetail(group, rawArguments)
+  const template = DETAIL_COPY[group]
+  // Naming the file or command is what makes the bubble feel alive; without a
+  // concrete noun fall back to the plain group line.
+  if (detail && template && !overrides?.[group]) return template.replace('{x}', detail)
+  return statusCopy(group, seed, overrides)
 }
 
 export function taskCopy(task, overrides) {

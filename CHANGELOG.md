@@ -4,6 +4,140 @@
 > Entries below `0.1.0` are the pre-rename history of that project plus the local
 > patches applied on top of it; they are kept for traceability.
 
+## 0.4.8 - 2026-12-08
+
+### Added
+
+- To-do panel owned by the helper: click the pet and press D (or right-click
+  and pick 待办事项) to open a card above it. Click a row to toggle it, double
+  click to delete, right-click 添加待办 to add one with an optional due time.
+  The list lives in `storages/dsh-qiling/todos.json`.
+- Due reminders follow dsh-pet's tightening schedule: 24h, 12h, 4h, 1h, 20m,
+  5m as the deadline nears, then 30m for the first overdue day and 6h for the
+  rest of the week before going quiet.
+
+## 0.4.7 - 2026-12-08
+
+### Added
+
+- The "eat plain rice" gag from dsh-pet: after eight idle minutes (and at most
+  once every thirty minutes) the pet plays four clips in order — happy trot,
+  waiting for the food, then the bowl and the rice ball — while the idle pools
+  stay out of the way.
+
+## 0.4.6 - 2026-12-08
+
+### Added
+
+- Editing tools now play the code-writing or quick-note pose from extras
+  (picked once per state entry, so it does not flicker).
+- Reasoning longer than a minute switches THINKING to the muttering pose and
+  restores the shipped clip on the next short think.
+- Walking picks one of three ambulatory extras clips at random: the side run,
+  the crab shuffle and the left-turn sprint.
+- A throw that hits a screen edge above the speed threshold plays the dizzy
+  reaction once.
+
+## 0.4.5 - 2026-12-08
+
+### Added
+
+- The extras click reactions (pouty, shy, happy bounce) are mixed into the
+  shipped head / tail / poke set at 45%, each with its own line.
+
+## 0.4.4 - 2026-12-08
+
+### Fixed
+
+- Festival, seasonal and food clips never played: they were marked calendar and
+  clock triggered, while the scheduler only ran idle pools. dsh-pet keeps them
+  in the same weighted random pool as every other action, so the three pools now
+  trigger on idle time as well (festival 8% after 10 min, season 5% after 15 min,
+  food 12% after 5 min, each with its own cooldown). The scheduler also walks
+  every idle pool instead of a hard-coded three, longest threshold first.
+
+## 0.4.3 - 2026-12-08
+
+### Changed
+
+- Walking now uses the full 120-frame side run from extras (work_0005) at
+  110 px/s instead of the four-frame walk placeholders, mirroring it when the
+  walk goes right. Falls back to walk_left/walk_right when extras is off.
+
+## 0.4.2 - 2026-12-08
+
+### Fixed
+
+- pwsh was missing from the command tool pattern, so DSH's most common tool
+  fell through to the generic line. Bubble copy now also names the concrete
+  target read from the tool arguments: file name, first word of the command, or
+  the search query.
+
+## 0.4.1 - 2026-12-08
+
+### Fixed
+
+- Extras clips drew at 320 px because the paint path scaled by the pixmap's own
+  width instead of the manifest canvas, so the character shrank whenever an
+  extras animation played. Drawing now always targets the 412-wide canvas.
+
+## 0.4.0 - 2026-12-08
+
+Ported four behaviours from dsh-pet, all inside the existing architecture.
+
+### Added
+
+- Tool-driven bubble copy: the bubble now names the kind of work the agent is
+  doing (read / search / edit / command / web / todo / agent) instead of a
+  generic phase line, and each group is overridable like the rest.
+- Balance moods: the host maps the wallet onto six tiers and the helper plays
+  the matching balance clip while idle.
+- Sleep: after ten quiet minutes the pet dozes off (entry pose, then the loop),
+  stops wandering, micro-animation and balance reactions, and wakes on a click.
+- Throw physics: a fast drag keeps its momentum, gravity settles it, screen
+  edges bounce with damping; slow drops still use edge snapping.
+
+### Changed
+
+- Extras frames are decoded on first use instead of at startup, so the 11931
+  extras frames no longer cost seconds of boot time.
+
+### Verified
+
+- JavaScript 207 tests and Python 87 tests pass; packaged visual smoke test and
+  stdin-EOF lifecycle test pass.
+
+## 0.3.1 - 2026-12-08
+
+### Fixed
+
+- The Windows helper binary was not rebuilt for 0.3.0, so the shipped
+  executable still ran the pre-extras code and the new pools never triggered.
+  Rebuilt from the audited tree with PyInstaller 6.19 + PySide6 6.12; the
+  packaged visual smoke test and the stdin-EOF lifecycle test both pass.
+
+## 0.3.0 — 2026-12-08
+
+The character gets a life outside the state machine.
+
+### Added
+
+- Optional extras pack: 101 clips ported from dsh-pet (MIT), decimated to
+  12 fps and 320 px wide so the occasional animations stay cheap. Categories:
+  festival (19), perform (18), food (15), micro (12), selfplay (10), work (7),
+  season (6), balance (6), reaction (4), sleep (3), flavor (1).
+- Category pools with their own idle threshold, chance, per-clip cooldown and
+  optional daily cap, plus per-day play counts.
+- \extras\ setting (default on) with a live CONFIG switch.
+- \extra\ companion message so the settings page can preview a single clip.
+
+### Changed
+
+- \AnimationModel\ accepts an optional extras manifest and merges its clips
+  into the same clip table, so overlays and crossfades work unchanged.
+- The helper resolves extras frames against the assets directory and skips the
+  pack entirely when \extras-manifest.json\ is absent.
+
 ## 0.2.1 · 2026-12-06
 
 ### Fixed

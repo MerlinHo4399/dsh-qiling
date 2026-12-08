@@ -6,6 +6,7 @@ import {
 } from './protocol.js'
 import {
   activityCopy,
+  toolCopy,
   activityStage,
   normalizeCopyOverrides,
   statusCopy,
@@ -260,7 +261,7 @@ export class CompanionReducer {
           activity,
           stage: activityStage(activity),
           toolName: name,
-          message: activityCopy(activity, event.seq, this.copyOverrides),
+          message: toolCopy(name, event.data?.arguments, event.seq, this.copyOverrides),
         })
         return this.#render()
       }
