@@ -201,8 +201,6 @@ export class CompanionReducer {
     const chunk = event.data?.chunk
     if (chunk?.type !== 'reasoning-delta' || typeof chunk.text !== 'string') return null
     record.reasoning = clipReasoning(record.reasoning + chunk.text)
-    // An explicit `thinking` copy override wins over the derived line.
-    if (this.copyOverrides.thinking?.length) return null
     const line = reasoningCopy(record.reasoning)
     if (!line || line === record.reasoningLine) return null
     const now = Date.now()

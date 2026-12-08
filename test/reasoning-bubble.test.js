@@ -76,7 +76,7 @@ test('leaving thinking resets the thought', () => {
   assert.equal(next.message, '在琢磨 reducer.test.js 哪儿不对')
 })
 
-test('a custom thinking copy still wins over the derived line', () => {
+test('the derived line wins, a custom thinking copy is only the fallback', () => {
   const reducer = new CompanionReducer({
     copyOverrides: '{"thinking":"我在想呢"}',
     reasoningThrottleMs: 0,
@@ -84,5 +84,16 @@ test('a custom thinking copy still wins over the derived line', () => {
   reducer.handle(session, event('turn/start', { turn: 1 }, 1))
 
   const [thinking] = reducer.handle(session, reasoning('Let me check status-copy.js first.', 2))
-  assert.equal(thinking.message, '我在想呢')
+  assert.equal(thinking.message, '在翻 status-copy.js 看看')
+
+  // No reasoning text at all: the user's own line is still used.
+  const tidy = new CompanionReducer({
+    copyOverrides: '{"thinking":"我在想呢"}',
+    reasoningThrottleMs: 0,
+  })
+  tidy.handle(session, event('turn/start', { turn: 2 }, 1))
+  const [fallback] = tidy.handle(session, event('assistant/message', {
+    message: { content: 'hi' },
+  }, 2))
+  assert.equal(fallback.message, '我在想呢')
 })

@@ -11,8 +11,8 @@
 - The bubble's first line now follows what the agent is really thinking. Raw
   `reasoning-delta` chunks are squeezed into one short sentence (`在翻
   helper.py 看看`) by a small rule table, refreshed at most once per second and
-  re-derived only when the sentence changes. A user-supplied `thinking` copy
-  override still wins.
+  re-derived only when the sentence changes. A custom `thinking` line still
+  fills in when there is no reasoning text to show.
 
 ## 0.4.8 - 2026-12-08
 
