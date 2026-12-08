@@ -162,6 +162,46 @@ const TOOL_GROUPS = [
   [/grep|search|find|glob|ls|list/, 'search'],
 ]
 
+// Command semantics beat the generic "跑一下 git 看看": the first word is what
+// the bubble already knew, the verb is what makes it feel like someone watched
+// the command. Order matters — push before the generic git arms.
+const COMMAND_TEMPLATES = [
+  [/^git\s+push\b/, '把改动推上去啦'],
+  [/^git\s+(pull|fetch)\b/, '拉一下最新代码呢'],
+  [/^git\s+(commit|add)\b/, '把改动存起来啦'],
+  [/^git\s+status\b/, '看看仓库现在什么样'],
+  [/^git\s+(log|diff|show|blame)\b/, '翻翻提交记录呢'],
+  [/^git\s+(checkout|switch|branch|merge|rebase)\b/, '理一下分支呢'],
+  [/\b(npm|pnpm|yarn)\s+(test|run\s+test)\b/, '跑一下测试咯'],
+  [/\b(npm|pnpm|yarn)\s+(install|i|add)\b/, '装一下依赖呢'],
+  [/\b(npm|pnpm|yarn)\s+(build|run\s+build)\b/, '打个包看看呢'],
+  [/\b(npm|pnpm|yarn)\s+(dev|start|run\s+dev)\b/, '把项目跑起来呢'],
+  [/\b(node|python|py)\s+\S+\.(?:js|mjs|cjs|py|ts)\b/, '让脚本跑起来呢'],
+  [/\b(curl|wget|invoke-webrequest)\b/, '去网上请求一下呢'],
+  [/\b(tsc|eslint|ruff|prettier|lint)\b/, '查一遍代码质量呢'],
+]
+
+/** Keep the one concrete noun short enough that the bubble never stretches. */
+function clipDetail(value, max = 24) {
+  const text = String(value ?? '').trim()
+  if (text.length <= max) return text
+  return `${text.slice(0, 12)}…${text.slice(-8)}`
+}
+
+function commandOf(rawArguments) {
+  let parsed = rawArguments
+  if (typeof parsed === 'string') {
+    try {
+      parsed = JSON.parse(parsed)
+    } catch {
+      return ''
+    }
+  }
+  if (!parsed || typeof parsed !== 'object') return ''
+  const command = parsed.command ?? parsed.cmd ?? parsed.script
+  return typeof command === 'string' ? command.trim() : ''
+}
+
 const DETAIL_COPY = {
   read: '去翻翻 {x} 呢',
   edit: '动手改 {x} 啦',
@@ -198,19 +238,39 @@ function toolDetail(group, rawArguments) {
   }
   if (group === 'read' || group === 'edit') {
     const path = pick('file_path', 'filePath', 'path', 'filename')
-    return path ? path.split(/[\\/]/).pop() : ''
+    return path ? clipDetail(path.split(/[\\/]/).pop()) : ''
   }
   if (group === 'command') {
     const command = pick('command', 'cmd', 'script')
     return command ? command.split(/\s+/)[0] : ''
   }
-  if (group === 'search') return pick('pattern', 'query', 'q')
-  if (group === 'web') return pick('query', 'url')
+  if (group === 'search') return clipDetail(pick('pattern', 'query', 'q'))
+  if (group === 'web') {
+    const url = pick('url')
+    if (url) {
+      try {
+        return clipDetail(new URL(url).hostname.replace(/^www\./, ''))
+      } catch {
+        return clipDetail(url)
+      }
+    }
+    return clipDetail(pick('query'))
+  }
   return ''
 }
 
 export function toolCopy(toolName, rawArguments = null, seed = 0, overrides) {
   const group = groupFor(toolName)
+  // A known command verb beats the generic first-word line, but an explicit
+  // user override for the group always wins.
+  if (group === 'command' && !overrides?.command) {
+    const command = commandOf(rawArguments)
+    if (command) {
+      for (const [pattern, line] of COMMAND_TEMPLATES) {
+        if (pattern.test(command)) return line
+      }
+    }
+  }
   const detail = toolDetail(group, rawArguments)
   const template = DETAIL_COPY[group]
   // Naming the file or command is what makes the bubble feel alive; without a

@@ -4,6 +4,13 @@
 > Entries below `0.1.0` are the pre-rename history of that project plus the local
 > patches applied on top of it; they are kept for traceability.
 
+## 0.4.10 - 2026-12-08
+
+### Added
+
+- The bubble names the command, not just the tool: git push/status, npm/pnpm test, install, build and dev, script runs and curl now map to their own lines (mirrors dsh-pet), falling back to the first word when nothing matches.
+- Long URLs show only the host name and long file names are clipped in the bubble, so the card never stretches.
+
 ## 0.4.9 - 2026-12-08
 
 ### Added
